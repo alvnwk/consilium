@@ -67,7 +67,7 @@ const delegationByName = (name) => me?.delegations?.find((d) => d.name === name)
 const who = (name, role, delegation) => h('span', { class: 'who' },
   h('span', { class: 'flag', title: delegation?.name || null }, badge(role, delegation)),
   role && roleName(role, delegation), h('strong', {}, name));
-const isBureau = () => me.user.role === 'bureau';
+const isBureau = () => Boolean(me?.user && (me.user.bureau ?? me.user.role === 'bureau'));
 const myDelegation = () => me.delegations.find((d) => d.id === me.user.delegationId);
 
 const field = (label, input) => h('label', {}, h('span', {}, label), input);
@@ -226,7 +226,7 @@ async function welcomeView() {
 // ---- Actualité (publique ; les membres y prennent position) ----
 async function newsView() {
   const member = Boolean(me?.user?.delegationId);
-  const bureau = me?.user?.role === 'bureau';
+  const bureau = isBureau();
   const [dossiers, drafts, wire] = await Promise.all([
     supa.configured ? supa.open('public_news') : [],
     member ? api('drafts') : [],
@@ -501,7 +501,7 @@ async function debatesView(id) {
     h('p', { class: 'card text' }, debate.body),
     box,
     !debate.closed && h('div', { class: 'card' }, form(t('Prendre la parole'), [
-      !isBureau() && field(t('Position'), select('stance', [['pour', t('Pour')], ['contre', t('Contre')], ['neutre', t('Neutre')]], 'neutre')),
+      me.user.delegationId && field(t('Position'), select('stance', [['pour', t('Pour')], ['contre', t('Contre')], ['neutre', t('Neutre')], isBureau() && ['presidence', t('Au titre de la présidence')]].filter(Boolean), 'neutre')),
       field(t('Intervention'), area('body', { required: true, maxlength: 4000 })),
     ].filter(Boolean), async (data, node) => {
       await api(`debates/${id}/speeches`, Object.fromEntries(data));
@@ -577,6 +577,12 @@ async function accessView() {
   return [
     title(t('Accès des membres'), t('Réservé au Bureau.')),
     settings?.mailer_autoconfirm && h('p', { class: 'notice' }, t('Attention : la confirmation des adresses est désactivée dans Supabase. N’importe qui pourrait s’inscrire avec l’adresse d’un membre. Activez « Confirm email ».')),
+    data.delegations.length > 0 && h('div', { class: 'card' }, h('h2', {}, t('Ma place dans la simulation')),
+      h('p', { class: 'meta' }, t('Vous gardez vos droits du Bureau et votez, écrivez et prenez position avec votre délégation. Tant que vous siégez, les notes réservées aux autres délégations vous sont masquées.')),
+      form(t('Enregistrer'), [
+        field(t('Délégation'), select('delegationId', [['', t('Je ne siège pas')], ...data.delegations.map((d) => [d.id, d.name])], me.user.delegationId || '')),
+        field(t('Siège'), select('role', seatOptions(), me.user.delegationId ? me.user.role : 'porte-parole')),
+      ], async (f) => { await api('admin/seat', Object.fromEntries(f)); await start(); toast(t('Votre place est enregistrée.')); })),
     data.delegations.length ? h('div', { class: 'card' }, h('h2', {}, t('Autoriser un membre')),
       form(t('Autoriser cette adresse'), [
         field(t('Adresse e-mail'), input('email', { type: 'email', required: true, autocomplete: 'off' })),
@@ -602,7 +608,8 @@ let turn = 0;
 // En-tête : les pages ouvertes à tous. Au-dessus, un bandeau pour les pages du Bureau, puis un pour celles des membres.
 function menu(section) {
   const member = me?.user;
-  const bureau = member?.role === 'bureau';
+  const bureau = isBureau();
+  const seated = Boolean(member?.delegationId);
   const link = ([key, label]) => h('a', { href: `#/${key}`, 'aria-current': key === section ? 'page' : null }, label);
   const band = (node, inner, shown, name, links) => {
     node.hidden = !shown;
@@ -611,8 +618,8 @@ function menu(section) {
   nav.replaceChildren(...[['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')]].map(link),
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
   band(subnav, subnavInner, bureau, t('Bureau'), [['delegations', t('Délégations')], ['acces', t('Accès des membres')]]);
-  band(membernav, membernavInner, Boolean(member), t('Membres'), [['delegation', bureau ? t('Ressources') : t('Ma délégation')], ['documents', t('Documents')],
-    ['votes', t('Votes')], !bureau && ['messages', t('Messages')], ['debats', t('Débats')]].filter(Boolean));
+  band(membernav, membernavInner, Boolean(member), t('Membres'), [['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')],
+    ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], ['debats', t('Débats')]].filter(Boolean));
 }
 
 async function render() {

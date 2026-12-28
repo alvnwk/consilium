@@ -161,6 +161,20 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   await ok(bureau, 'set_style', { ...style, p_emoji: '', p_title: '', p_color: '' });
   assert.equal((await ok(chefPl, 'me')).styles.length, 0);
 
+  // Le Bureau prend un siège : il garde ses droits et participe avec sa délégation.
+  await refused(/Bureau/, chefPl, 'take_seat', { p_delegation: it.id, p_role: 'porte-parole' });
+  await ok(bureau, 'take_seat', { p_delegation: pl.id, p_role: 'emissaire' }).catch(async () => {
+    await ok(bureau, 'revoke', { p_email: 'lent@ex.test' });
+    await ok(bureau, 'take_seat', { p_delegation: pl.id, p_role: 'emissaire' });
+  });
+  const seated = (await ok(bureau, 'me')).user;
+  assert.deepEqual([seated.bureau, seated.role, seated.delegationId], [true, 'emissaire', pl.id]);
+  await ok(bureau, 'send_message', { p_other: it.id, p_body: 'Du Bureau' });
+  await ok(bureau, 'admin');
+  await ok(bureau, 'take_seat', { p_delegation: null, p_role: null });
+  assert.equal((await ok(bureau, 'me')).user.role, 'bureau');
+  await ok(bureau, 'admin');
+
   // Suppression d'une délégation : réservée au Bureau, ses membres perdent leur accès.
   await refused(/Bureau/, chefPl, 'delete_delegation', { p_delegation: it.id });
   await ok(bureau, 'delete_delegation', { p_delegation: it.id });

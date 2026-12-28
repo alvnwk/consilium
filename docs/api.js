@@ -105,6 +105,7 @@ async function api(path, body) {
       if (!id) return r('admin');
       const kind = id;
       if (kind === 'allow') return r('allow', { p_email: body.email, p_delegation: Number(body.delegationId), p_role: body.role });
+      if (kind === 'seat') return r('take_seat', { p_delegation: Number(body.delegationId) || null, p_role: body.role });
       if (kind === 'style') return r('set_style', { p_email: body.email, p_emoji: body.emoji, p_title: body.title, p_color: body.color });
       if (kind === 'revoke') return r('revoke', { p_email: body.email });
       if (kind === 'country') return r('set_country', { p_delegation: Number(body.delegationId), p_country: body.country });

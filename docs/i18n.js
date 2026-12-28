@@ -341,6 +341,11 @@ const EN = {
   'Couleur invalide.': 'Invalid colour.',
   'Intitulé': 'Title',
   'Adresse introuvable.': 'Address not found.',
+  'Au titre de la présidence': 'As the Chair',
+  'Ma place dans la simulation': 'My seat in the simulation',
+  'Je ne siège pas': 'I hold no seat',
+  'Votre place est enregistrée.': 'Your seat is saved.',
+  'Vous gardez vos droits du Bureau et votez, écrivez et prenez position avec votre délégation. Tant que vous siégez, les notes réservées aux autres délégations vous sont masquées.': 'You keep your Board rights and vote, write and take positions with your delegation. While seated, other delegations’ private notes are hidden from you.',
 };
 
 // t('Délégation : {d}', { d: 'Italie' })
