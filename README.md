@@ -33,6 +33,11 @@ Sans Supabase, l'accueil et le fil d'actualité fonctionnent déjà ; l'espace d
 ces relevés, et les suspend après environ 60 jours sans activité sur le dépôt. Chaque relevé qui change ajoute
 un commit : faire « Pull » avant de modifier le site.
 
+### Français et anglais
+
+Bouton EN / FR dans la barre du haut. Les traductions sont dans `docs/i18n.js` (la clé est le texte français) :
+tout nouveau texte du site passe par `t('…')`. Les textes saisis par les membres et le fil d'ONU Info ne sont pas traduits.
+
 ### Style
 
 `docs/assets/` est copié tel quel depuis le site de l'ESCLD (`escld-site/assets`) ; ne rien y modifier,

@@ -18,23 +18,23 @@ function h(tag, props = {}, ...children) {
 
 function toast(message) {
   const el = document.getElementById('toast');
-  el.textContent = message;
+  el.textContent = tError(message);
   el.hidden = false;
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => { el.hidden = true; }, 4000);
 }
 
-const when = (at) => new Date(at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const ROLES = { bureau: 'Bureau', 'porte-parole': 'Porte-parole', emissaire: 'Émissaire', juriste: 'Juriste' };
+const when = (at) => new Date(at).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const ROLES = { bureau: t('Bureau'), 'porte-parole': t('Porte-parole'), emissaire: t('Émissaire'), juriste: t('Juriste') };
 const SEATS = [
-  ['porte-parole', 'Porte-parole', 'Porte la voix de la délégation dans les débats et formule les déclarations.'],
-  ['emissaire', 'Émissaire', 'Tient le lien avec les autres délégations : contacts, alliances, compromis.'],
-  ['juriste', 'Juriste', 'Étudie les textes soumis à la signature et vérifie leur solidité en droit.'],
+  ['porte-parole', t('Porte-parole'), t('Porte la voix de la délégation dans les débats et formule les déclarations.')],
+  ['emissaire', t('Émissaire'), t('Tient le lien avec les autres délégations : contacts, alliances, compromis.')],
+  ['juriste', t('Juriste'), t('Étudie les textes soumis à la signature et vérifie leur solidité en droit.')],
 ];
-const POSITIONS = { salue: 'Salue', deplore: 'Déplore', condamne: 'Condamne', inquiete: 'S’inquiète de', 'prend-acte': 'Prend acte de' };
+const POSITIONS = { salue: t('Salue'), deplore: t('Déplore'), condamne: t('Condamne'), inquiete: t('S’inquiète de'), 'prend-acte': t('Prend acte de') };
 const seatOptions = () => SEATS.map(([v, label]) => [v, label]);
-const STANCES = { pour: 'Pour', contre: 'Contre', neutre: 'Neutre', presidence: 'Présidence' };
-const DECISIONS = { signe: 'Signé', refuse: 'Refusé', attente: 'En attente' };
+const STANCES = { pour: t('Pour'), contre: t('Contre'), neutre: t('Neutre'), presidence: t('Présidence') };
+const DECISIONS = { signe: t('Signé'), refuse: t('Refusé'), attente: t('En attente') };
 const isBureau = () => me.user.role === 'bureau';
 const myDelegation = () => me.delegations.find((d) => d.id === me.user.delegationId);
 
@@ -74,33 +74,33 @@ function authView() {
   const box = h('section', { class: 'auth card' });
   const go = (next) => { mode = next; draw(); };
   const link = (label, next) => h('button', { type: 'button', class: 'link', onclick: () => go(next) }, label);
-  const email = () => field('Adresse e-mail', input('email', { type: 'email', required: true, autocomplete: 'email' }));
+  const email = () => field(t('Adresse e-mail'), input('email', { type: 'email', required: true, autocomplete: 'email' }));
   const draw = () => {
     if (mode === 'login') {
-      box.replaceChildren(h('h2', {}, 'Se connecter'),
-        form('Se connecter', [email(), field('Mot de passe', input('password', { type: 'password', required: true, autocomplete: 'current-password' }))], async (data) => {
+      box.replaceChildren(h('h2', {}, t('Se connecter')),
+        form(t('Se connecter'), [email(), field(t('Mot de passe'), input('password', { type: 'password', required: true, autocomplete: 'current-password' }))], async (data) => {
           await supa.signIn(data.get('email'), data.get('password'));
           location.hash = '#/delegation';
           await start();
         }),
-        h('p', { class: 'row' }, link('Créer un compte', 'register'), link('Mot de passe oublié', 'forgot')));
+        h('p', { class: 'row' }, link(t('Créer un compte'), 'register'), link(t('Mot de passe oublié'), 'forgot')));
     } else if (mode === 'register') {
-      box.replaceChildren(h('h2', {}, 'Créer mon compte'),
-        form('Créer le compte', [email(), field('Mot de passe (10 caractères au moins)', input('password', PASSWORD))], async (data) => {
+      box.replaceChildren(h('h2', {}, t('Créer mon compte')),
+        form(t('Créer le compte'), [email(), field(t('Mot de passe (10 caractères au moins)'), input('password', PASSWORD))], async (data) => {
           if (!await supa.signUp(data.get('email'), data.get('password'))) {
-            toast('Confirmez votre adresse depuis l’e-mail reçu, puis connectez-vous.');
+            toast(t('Confirmez votre adresse depuis l’e-mail reçu, puis connectez-vous.'));
             return go('login');
           }
           await start(); // le nom et le code sont demandés à l'écran suivant
         }),
-        link('J’ai déjà un compte', 'login'));
+        link(t('J’ai déjà un compte'), 'login'));
     } else {
-      box.replaceChildren(h('h2', {}, 'Mot de passe oublié'),
-        form('Recevoir un lien', [email()], async (data) => {
+      box.replaceChildren(h('h2', {}, t('Mot de passe oublié')),
+        form(t('Recevoir un lien'), [email()], async (data) => {
           await supa.recover(data.get('email'));
-          toast('Si un compte existe à cette adresse, un lien vient d’être envoyé.');
+          toast(t('Si un compte existe à cette adresse, un lien vient d’être envoyé.'));
         }),
-        link('Retour', 'login'));
+        link(t('Retour'), 'login'));
     }
   };
   draw();
@@ -110,20 +110,20 @@ function authView() {
 // Compte créé mais pas encore rattaché à une délégation.
 function joinView() {
   return h('section', { class: 'auth card' },
-    form('Rejoindre', [
-      field('Nom affiché', input('name', { required: true, maxlength: 60, autocomplete: 'name' })),
-      field('Code d’inscription remis par le Bureau', input('code', { required: true, autocomplete: 'off' })),
-      field('Mon rôle dans la délégation', select('role', seatOptions())),
+    form(t('Rejoindre'), [
+      field(t('Nom affiché'), input('name', { required: true, maxlength: 60, autocomplete: 'name' })),
+      field(t('Code d’inscription remis par le Bureau'), input('code', { required: true, autocomplete: 'off' })),
+      field(t('Mon rôle dans la délégation'), select('role', seatOptions())),
     ], async (data) => { await join(data); location.hash = '#/delegation'; await start(); }),
-    h('p', { class: 'row' }, action('Se déconnecter', leave, 'link'), action('Supprimer mon compte', removeAccount, 'link')));
+    h('p', { class: 'row' }, action(t('Se déconnecter'), leave, 'link'), action(t('Supprimer mon compte'), removeAccount, 'link')));
 }
 
 function passwordView() {
   return h('section', { class: 'auth card' },
-    form('Enregistrer', [field('Mot de passe (10 caractères au moins)', input('password', PASSWORD))], async (data) => {
+    form(t('Enregistrer'), [field(t('Mot de passe (10 caractères au moins)'), input('password', PASSWORD))], async (data) => {
       await supa.newPassword(data.get('password'));
       recovering = false;
-      toast('Mot de passe enregistré.');
+      toast(t('Mot de passe enregistré.'));
       await start();
     }));
 }
@@ -136,13 +136,13 @@ async function leave() {
 }
 
 async function removeAccount() {
-  if (!confirm('Supprimer définitivement votre compte ? Vos textes déjà publiés restent, sans votre nom.')) return;
+  if (!confirm(t('Supprimer définitivement votre compte ? Vos textes déjà publiés restent, sans votre nom.'))) return;
   await supa.rpc('delete_account');
   supa.forget();
   me = null;
   location.hash = '#/';
   await render();
-  toast('Compte supprimé.');
+  toast(t('Compte supprimé.'));
 }
 
 async function download(resource) {
@@ -166,28 +166,28 @@ async function welcomeView() {
   const space = me?.user ? '#/delegation' : '#/connexion';
   return [
     h('section', { class: 'intro' }, h('div', { class: 'intro-inner' },
-      h('div', {}, h('h1', {}, 'Consilium, la simulation diplomatique de l’ESCLD'),
-        h('p', {}, 'Les membres de l’association représentent des délégations et réagissent à l’actualité internationale, comme dans une instance européenne : on débat, on négocie, on signe ou on refuse.'),
-        h('p', { class: 'intro-motto' }, 'Du droit naissent les voix qui rapprochent les nations.'),
-        h('div', { class: 'hero-actions' }, h('a', { class: 'button', href: '#/actualite' }, 'Suivre l’actualité'),
-          h('a', { class: 'button button-outline', href: space }, me?.user ? 'Ma délégation' : 'Se connecter'))),
-      h('img', { src: 'logo-escld.svg', alt: 'Emblème de l’ESCLD', width: 270, height: 270 }))),
-    block('', head('Actualités', '#/actualite', 'Toute l’actualité'), h('div', { class: 'news-grid' },
+      h('div', {}, h('h1', {}, t('Consilium, la simulation diplomatique de l’ESCLD')),
+        h('p', {}, t('Les membres de l’association représentent des délégations et réagissent à l’actualité internationale, comme dans une instance européenne : on débat, on négocie, on signe ou on refuse.')),
+        h('p', { class: 'intro-motto' }, t('Du droit naissent les voix qui rapprochent les nations.')),
+        h('div', { class: 'hero-actions' }, h('a', { class: 'button', href: '#/actualite' }, t('Suivre l’actualité')),
+          h('a', { class: 'button button-outline', href: space }, me?.user ? t('Ma délégation') : t('Se connecter')))),
+      h('img', { src: 'logo-escld.svg', alt: t('Emblème de l’ESCLD'), width: 270, height: 270 }))),
+    block('', head(t('Actualités'), '#/actualite', t('Toute l’actualité')), h('div', { class: 'news-grid' },
       h('article', { class: 'news-pub' },
-        h('div', { class: 'news-meta' }, latest ? 'Dernier dossier ouvert' : 'Dossiers'),
-        h('h3', {}, latest ? h('a', { href: '#/actualite' }, latest.title) : 'Aucun dossier ouvert pour le moment'),
-        h('p', {}, latest ? latest.summary : 'Les événements soumis aux délégations seront annoncés ici.'),
-        latest && h('p', { class: 'news-info' }, `${latest.positions.length} position(s) adoptée(s)`)),
-      h('aside', { class: 'news-events' }, h('h3', {}, 'En temps réel'),
-        h('p', {}, 'La simulation ne repose pas sur des scénarios inventés : le fil de l’actualité internationale est relevé toutes les heures.')))),
+        h('div', { class: 'news-meta' }, latest ? t('Dernier dossier ouvert') : t('Dossiers')),
+        h('h3', {}, latest ? h('a', { href: '#/actualite' }, latest.title) : t('Aucun dossier ouvert pour le moment')),
+        h('p', {}, latest ? latest.summary : t('Les événements soumis aux délégations seront annoncés ici.')),
+        latest && h('p', { class: 'news-info' }, t('{n} position(s) adoptée(s)', { n: latest.positions.length }))),
+      h('aside', { class: 'news-events' }, h('h3', {}, t('En temps réel')),
+        h('p', {}, t('La simulation ne repose pas sur des scénarios inventés : le fil de l’actualité internationale est relevé toutes les heures.'))))),
     block('block-tint', h('div', { class: 'about-grid' },
-      h('div', {}, h('h2', {}, 'Le projet'),
-        h('p', {}, 'Le Bureau ouvre un dossier sur un événement international. Chaque délégation délibère, échange avec les autres, puis se prononce.'),
-        h('p', {}, 'Face à une attaque des États-Unis sur Cuba, par exemple, une délégation peut publier une déclaration qui la déplore.'),
-        h('a', { class: 'text-link', href: space }, 'Espace des délégations')),
-      facts([['Membres par délégation', '3'], ['Rôles', 'À égalité'], ['Pour engager la délégation', '2 voix sur 3'], ['Actualité relevée', 'Chaque heure']]))),
-    block('', head('Trois membres, à parts égales'),
-      h('p', {}, 'Aucun ne dirige les autres : les rôles se distinguent par leur mission, pas par leur pouvoir.'),
+      h('div', {}, h('h2', {}, t('Le projet')),
+        h('p', {}, t('Le Bureau ouvre un dossier sur un événement international. Chaque délégation délibère, échange avec les autres, puis se prononce.')),
+        h('p', {}, t('Face à une attaque des États-Unis sur Cuba, par exemple, une délégation peut publier une déclaration qui la déplore.')),
+        h('a', { class: 'text-link', href: space }, t('Espace des délégations'))),
+      facts([[t('Membres par délégation'), '3'], [t('Rôles'), t('À égalité')], [t('Pour engager la délégation'), t('2 voix sur 3')], [t('Actualité relevée'), t('Chaque heure')]]))),
+    block('', head(t('Trois membres, à parts égales')),
+      h('p', {}, t('Aucun ne dirige les autres : les rôles se distinguent par leur mission, pas par leur pouvoir.')),
       rows(SEATS.map(([, name, mission]) => [space, name, mission]))),
   ];
 }
@@ -201,7 +201,7 @@ async function newsView() {
     member ? api('drafts') : [],
     fetch('actualites.json', { cache: 'no-cache' }).then((res) => res.json()).catch(() => ({ items: [] })),
   ]);
-  const openDossier = async (data) => { await api('news', data); await render(); toast('Dossier ouvert.'); };
+  const openDossier = async (data) => { await api('news', data); await render(); toast(t('Dossier ouvert.')); };
 
   const positionPanel = (n) => {
     if (!member || n.closed || n.positions.some((p) => p.delegation === myDelegation().name)) return null;
@@ -209,46 +209,46 @@ async function newsView() {
     const text = area('body', { required: true, maxlength: 1500, rows: 3 });
     if (draft) text.value = draft.body;
     return h('div', { class: 'draft' },
-      draft && h('div', {}, h('p', { class: 'meta' }, `Proposition de ${draft.author}, en attente d’un deuxième accord`),
+      draft && h('div', {}, h('p', { class: 'meta' }, t('Proposition de {a}, en attente d’un deuxième accord', { a: draft.author })),
         h('p', { class: 'text' }, h('strong', {}, `${POSITIONS[draft.stance]} : `), draft.body),
-        !draft.mine && action('Approuver et publier', async () => {
-          if (!confirm('Publier cette position au nom de votre délégation ? Elle sera définitive.')) return;
+        !draft.mine && action(t('Approuver et publier'), async () => {
+          if (!confirm(t('Publier cette position au nom de votre délégation ? Elle sera définitive.'))) return;
           await api(`positions/${draft.id}`, { version: draft.version });
           await render();
         })),
-      h('details', {}, h('summary', {}, draft ? 'Proposer un autre texte' : 'Proposer une position'), form('Proposer à ma délégation', [
-        field('Ma délégation…', select('stance', Object.entries(POSITIONS), draft?.stance)),
-        field('Déclaration', text),
+      h('details', {}, h('summary', {}, draft ? t('Proposer un autre texte') : t('Proposer une position')), form(t('Proposer à ma délégation'), [
+        field(t('Ma délégation…'), select('stance', Object.entries(POSITIONS), draft?.stance)),
+        field(t('Déclaration'), text),
       ], async (data) => { await api(`news/${n.id}/position`, Object.fromEntries(data)); await render(); })));
   };
 
   return [
-    title('Actualité', 'Les dossiers ouverts aux délégations et le fil de l’actualité internationale.'),
+    title(t('Actualité'), t('Les dossiers ouverts aux délégations et le fil de l’actualité internationale.')),
     h('div', { class: 'columns' },
-      h('section', {}, h('h2', {}, 'À l’ordre du jour'),
-        bureau && h('details', { class: 'card' }, h('summary', {}, 'Ouvrir un dossier'), form('Ouvrir', [
-          field('Titre', input('title', { required: true, maxlength: 200 })),
-          field('Résumé', area('summary', { required: true, maxlength: 2000 })),
-          field('Lien vers la source (facultatif)', input('url', { type: 'url' })),
-          field('Source', input('source', { maxlength: 80 })),
+      h('section', {}, h('h2', {}, t('À l’ordre du jour')),
+        bureau && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un dossier')), form(t('Ouvrir'), [
+          field(t('Titre'), input('title', { required: true, maxlength: 200 })),
+          field(t('Résumé'), area('summary', { required: true, maxlength: 2000 })),
+          field(t('Lien vers la source (facultatif)'), input('url', { type: 'url' })),
+          field(t('Source'), input('source', { maxlength: 80 })),
         ], (data) => openDossier(Object.fromEntries(data)))),
         dossiers.length ? dossiers.map((n) => h('article', { class: 'card dossier' },
-          h('div', { class: 'row' }, h('span', { class: 'meta' }, when(n.at)), h('span', { class: 'tag' }, n.closed ? 'Clos' : 'Ouvert')),
+          h('div', { class: 'row' }, h('span', { class: 'meta' }, when(n.at)), h('span', { class: 'tag' }, n.closed ? t('Clos') : t('Ouvert'))),
           h('h3', {}, n.title), h('p', { class: 'text' }, n.summary),
-          n.url && h('p', {}, h('a', { href: n.url, target: '_blank', rel: 'noopener noreferrer' }, `Lire la source${n.source ? ` : ${n.source}` : ''} ↗`)),
+          n.url && h('p', {}, h('a', { href: n.url, target: '_blank', rel: 'noopener noreferrer' }, `${t('Lire la source')}${n.source ? ` : ${n.source}` : ''} ↗`)),
           n.positions.map((p) => h('blockquote', { class: `position ${p.stance}` }, h('strong', {}, `${p.delegation} · ${POSITIONS[p.stance]}`), h('p', { class: 'text' }, p.body))),
           positionPanel(n),
-          bureau && !n.closed && action('Clore le dossier', async () => { if (confirm('Clore ce dossier ?')) { await api(`news/${n.id}/close`, {}); await render(); } }, 'link'),
-        )) : empty('Aucun dossier ouvert pour le moment.'),
-        h('p', { class: 'meta' }, 'Positions prises dans le cadre d’une simulation étudiante : elles n’engagent aucun État.')),
-      h('aside', {}, h('h2', {}, 'Le fil'),
+          bureau && !n.closed && action(t('Clore le dossier'), async () => { if (confirm(t('Clore ce dossier ?'))) { await api(`news/${n.id}/close`, {}); await render(); } }, 'link'),
+        )) : empty(t('Aucun dossier ouvert pour le moment.')),
+        h('p', { class: 'meta' }, t('Positions prises dans le cadre d’une simulation étudiante : elles n’engagent aucun État.'))),
+      h('aside', {}, h('h2', {}, t('Le fil')),
         wire.items.length ? wire.items.map((item) => h('article', { class: 'wire' },
           h('div', { class: 'meta' }, when(item.at)),
           h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title),
-          bureau && action('Ouvrir un dossier', async () => {
-            if (confirm(`Ouvrir le dossier « ${item.title} » ?`)) await openDossier({ title: item.title, summary: item.summary || item.title, url: item.url, source: wire.source });
-          }, 'link'))) : empty('Le fil est indisponible.'),
-        wire.source && h('p', { class: 'meta' }, `Source : ${wire.source}. Relevé le ${when(wire.updated)}.`))),
+          bureau && action(t('Ouvrir un dossier'), async () => {
+            if (confirm(t('Ouvrir le dossier « {t} » ?', { t: item.title }))) await openDossier({ title: item.title, summary: item.summary || item.title, url: item.url, source: wire.source });
+          }, 'link'))) : empty(t('Le fil est indisponible.')),
+        wire.source && h('p', { class: 'meta' }, t('Source : {s}. Relevé le {d}.', { s: wire.source, d: when(wire.updated) })))),
   ];
 }
 
@@ -258,26 +258,26 @@ async function homeView() {
   const delegation = myDelegation();
   const waiting = documents.filter((d) => !d.closed && d.parties.some((p) => p.delegationId === me.user.delegationId && !p.decision));
   const list = resources.map((r) => h('article', { class: 'card' },
-    h('div', { class: 'row' }, h('h3', {}, r.title), h('span', { class: 'tag' }, r.delegation || 'Toutes les délégations')),
+    h('div', { class: 'row' }, h('h3', {}, r.title), h('span', { class: 'tag' }, r.delegation || t('Toutes les délégations'))),
     r.body && h('p', { class: 'text' }, r.body),
     r.url && h('p', {}, h('a', { href: r.url, target: '_blank', rel: 'noopener noreferrer' }, r.url)),
-    r.fileName && h('p', {}, action(`Télécharger ${r.fileName}`, () => download(r), 'link')),
+    r.fileName && h('p', {}, action(t('Télécharger {f}', { f: r.fileName }), () => download(r), 'link')),
     h('div', { class: 'row meta' }, `${r.author}, ${when(r.at)}`,
-      r.canDelete && action('Retirer', async () => { if (confirm(`Retirer « ${r.title} » ?`)) { await api(`resources/${r.id}/delete`, {}); await render(); } }, 'link')),
+      r.canDelete && action(t('Retirer'), async () => { if (confirm(t('Retirer « {t} » ?', { t: r.title }))) { await api(`resources/${r.id}/delete`, {}); await render(); } }, 'link')),
   ));
 
-  const add = form('Ajouter', [
-    field('Titre', input('title', { required: true, maxlength: 160 })),
-    field('Description', area('body')),
-    field('Lien (facultatif)', input('url', { type: 'url', placeholder: 'https://' })),
-    field('Fichier (facultatif, 2 Mo au plus)', input('file', { type: 'file' })),
-    isBureau() && field('Destinataire', select('delegationId', [['', 'Toutes les délégations'], ...me.delegations.map((d) => [d.id, d.name])])),
+  const add = form(t('Ajouter'), [
+    field(t('Titre'), input('title', { required: true, maxlength: 160 })),
+    field(t('Description'), area('body')),
+    field(t('Lien (facultatif)'), input('url', { type: 'url', placeholder: 'https://' })),
+    field(t('Fichier (facultatif, 2 Mo au plus)'), input('file', { type: 'file' })),
+    isBureau() && field(t('Destinataire'), select('delegationId', [['', t('Toutes les délégations')], ...me.delegations.map((d) => [d.id, d.name])])),
   ].filter(Boolean), async (data) => {
     const body = Object.fromEntries(data);
     const file = data.get('file');
     delete body.file;
     if (file?.size) {
-      if (file.size > 2 * 1024 * 1024) throw new Error('Le fichier doit peser au plus 2 Mo.');
+      if (file.size > 2 * 1024 * 1024) throw new Error(t('Le fichier doit peser au plus 2 Mo.'));
       const url = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(file); });
       body.file = { name: file.name, data: url.slice(url.indexOf(',') + 1) };
     }
@@ -286,17 +286,17 @@ async function homeView() {
   });
 
   return [
-    title(delegation ? `Délégation : ${delegation.name}` : 'Bureau du Consilium', `${me.user.name}, ${ROLES[me.user.role]}`),
-    waiting.length > 0 && h('p', { class: 'notice' }, h('a', { href: '#/documents' }, `${waiting.length} document(s) attendent la décision de votre délégation.`)),
+    title(delegation ? t('Délégation : {d}', { d: delegation.name }) : t('Bureau du Consilium'), `${me.user.name}, ${ROLES[me.user.role]}`),
+    waiting.length > 0 && h('p', { class: 'notice' }, h('a', { href: '#/documents' }, t('{n} document(s) attendent la décision de votre délégation.', { n: waiting.length }))),
     h('div', { class: 'columns' },
-      h('section', {}, h('h2', {}, 'Ressources'), list.length ? list : empty('Aucune ressource pour le moment.')),
+      h('section', {}, h('h2', {}, t('Ressources')), list.length ? list : empty(t('Aucune ressource pour le moment.'))),
       h('aside', {},
-        delegation && h('div', { class: 'card' }, h('h2', {}, 'La délégation'), h('ul', { class: 'seats' }, SEATS.map(([role, label, mission]) => {
+        delegation && h('div', { class: 'card' }, h('h2', {}, t('La délégation')), h('ul', { class: 'seats' }, SEATS.map(([role, label, mission]) => {
           const holder = me.members.find((m) => m.role === role);
-          return h('li', {}, h('strong', {}, label), h('span', {}, holder ? holder.name : 'Siège libre'), h('div', { class: 'meta' }, mission));
-        })), h('p', { class: 'meta' }, 'Mêmes droits pour les trois. Signatures et prises de position : 2 voix sur 3.')),
-        h('details', { class: 'card' }, h('summary', {}, 'Ajouter une ressource'), add),
-        h('p', {}, action('Supprimer mon compte', removeAccount, 'link')),
+          return h('li', {}, h('strong', {}, label), h('span', {}, holder ? holder.name : t('Siège libre')), h('div', { class: 'meta' }, mission));
+        })), h('p', { class: 'meta' }, t('Mêmes droits pour les trois. Signatures et prises de position : 2 voix sur 3.'))),
+        h('details', { class: 'card' }, h('summary', {}, t('Ajouter une ressource')), add),
+        h('p', {}, action(t('Supprimer mon compte'), removeAccount, 'link')),
       ),
     ),
   ];
@@ -312,7 +312,7 @@ function hemicycle(parties) {
   };
   const order = { signe: 0, attente: 1, refuse: 2 };
   const seats = parties.map((p) => ({ ...p, state: p.decision || 'attente' })).sort((a, b) => order[a.state] - order[b.state]);
-  const svg = make('svg', { viewBox: '0 0 400 215', class: 'hemicycle', role: 'img', 'aria-label': 'Hémicycle des décisions' });
+  const svg = make('svg', { viewBox: '0 0 400 215', class: 'hemicycle', role: 'img', 'aria-label': t('Hémicycle des décisions') });
   // Chaque délégation occupe une rangée de sièges le long d'un même rayon.
   seats.forEach((seat, i) => {
     const angle = Math.PI - (Math.PI * (i + 0.5)) / seats.length;
@@ -329,10 +329,10 @@ function hemicycle(parties) {
 
 async function documentsView(id) {
   const documents = await api('documents');
-  const newDoc = isBureau() && h('details', { class: 'card' }, h('summary', {}, 'Nouveau document à signer'), form('Soumettre aux délégations', [
-    field('Titre', input('title', { required: true, maxlength: 160 })),
-    field('Texte', area('body', { required: true, rows: 10 })),
-    h('fieldset', {}, h('legend', {}, 'Délégations concernées'), me.delegations.map((d) => h('label', { class: 'check' }, input('d', { type: 'checkbox', value: d.id, checked: true }), d.name))),
+  const newDoc = isBureau() && h('details', { class: 'card' }, h('summary', {}, t('Nouveau document à signer')), form(t('Soumettre aux délégations'), [
+    field(t('Titre'), input('title', { required: true, maxlength: 160 })),
+    field(t('Texte'), area('body', { required: true, rows: 10 })),
+    h('fieldset', {}, h('legend', {}, t('Délégations concernées')), me.delegations.map((d) => h('label', { class: 'check' }, input('d', { type: 'checkbox', value: d.id, checked: true }), d.name))),
   ], async (data) => {
     const { id: created } = await api('documents', { title: data.get('title'), body: data.get('body'), delegationIds: data.getAll('d') });
     location.hash = `#/documents/${created}`;
@@ -340,18 +340,18 @@ async function documentsView(id) {
 
   if (!id) {
     return [
-      title('Documents', 'Résolutions, traités et déclarations soumis à la signature.'),
+      title(t('Documents'), t('Résolutions, traités et déclarations soumis à la signature.')),
       newDoc,
       documents.length ? documents.map((d) => {
         const count = (state) => d.parties.filter((p) => (p.decision || 'attente') === state).length;
         return h('a', { class: 'card item', href: `#/documents/${d.id}` }, h('h3', {}, d.title),
-          h('div', { class: 'row meta' }, `${count('signe')} signé(s), ${count('refuse')} refus, ${count('attente')} en attente`, d.closed ? h('span', { class: 'tag' }, 'Clos') : null));
-      }) : empty('Aucun document pour le moment.'),
+          h('div', { class: 'row meta' }, t('{a} signé(s), {b} refus, {c} en attente', { a: count('signe'), b: count('refuse'), c: count('attente') }), d.closed ? h('span', { class: 'tag' }, t('Clos')) : null));
+      }) : empty(t('Aucun document pour le moment.')),
     ];
   }
 
   const doc = documents.find((d) => d.id === Number(id));
-  if (!doc) return empty('Document introuvable.');
+  if (!doc) return empty(t('Document introuvable.'));
   const mine = doc.parties.find((p) => p.delegationId === me.user.delegationId);
   const reason = area('reason', { rows: 3, maxlength: 1000 });
   const vote = async (choice) => {
@@ -359,25 +359,25 @@ async function documentsView(id) {
     await render();
   };
   const ballots = doc.votes.length > 0 && h('ul', { class: 'votes' }, doc.votes.map((v) => h('li', {},
-    h('span', { class: `dot ${v.choice}` }), h('strong', {}, v.author), v.choice === 'signe' ? ' vote pour la signature' : ' vote pour le refus')));
+    h('span', { class: `dot ${v.choice}` }), h('strong', {}, v.author), v.choice === 'signe' ? t(' vote pour la signature') : t(' vote pour le refus'))));
   let panel = null;
-  if (mine?.decision) panel = h('p', { class: 'notice' }, `Votre délégation a ${mine.decision === 'signe' ? 'signé' : 'refusé de signer'} ce document.`);
+  if (mine?.decision) panel = h('p', { class: 'notice' }, t(mine.decision === 'signe' ? 'Votre délégation a signé ce document.' : 'Votre délégation a refusé de signer ce document.'));
   else if (mine && !doc.closed) {
-    panel = h('div', { class: 'card' }, h('h2', {}, 'Vote de votre délégation'),
-      h('p', { class: 'meta' }, 'Deux voix identiques sur trois engagent la délégation, définitivement. Vous pouvez changer votre vote avant.'),
-      ballots, field('Motif (obligatoire pour un refus)', reason),
-      h('div', { class: 'row start' }, action('Voter pour signer', () => vote('signe')), action('Voter pour refuser', () => vote('refuse'), 'danger')));
+    panel = h('div', { class: 'card' }, h('h2', {}, t('Vote de votre délégation')),
+      h('p', { class: 'meta' }, t('Deux voix identiques sur trois engagent la délégation, définitivement. Vous pouvez changer votre vote avant.')),
+      ballots, field(t('Motif (obligatoire pour un refus)'), reason),
+      h('div', { class: 'row start' }, action(t('Voter pour signer'), () => vote('signe')), action(t('Voter pour refuser'), () => vote('refuse'), 'danger')));
   }
 
   return [
-    h('p', {}, h('a', { href: '#/documents' }, '← Tous les documents')),
-    title(doc.title, doc.closed ? 'Signature close' : 'Ouvert à la signature'),
+    h('p', {}, h('a', { href: '#/documents' }, t('← Tous les documents'))),
+    title(doc.title, doc.closed ? t('Signature close') : t('Ouvert à la signature')),
     h('div', { class: 'columns' },
       h('section', {}, h('article', { class: 'card paper text' }, doc.body), panel),
-      h('aside', {}, h('div', { class: 'card' }, h('h2', {}, 'Hémicycle'), hemicycle(doc.parties),
+      h('aside', {}, h('div', { class: 'card' }, h('h2', {}, t('Hémicycle')), hemicycle(doc.parties),
         h('ul', { class: 'votes' }, doc.parties.map((p) => h('li', {}, h('span', { class: `dot ${p.decision || 'attente'}` }), h('strong', {}, p.delegation), ` ${DECISIONS[p.decision || 'attente']}`,
           p.at && h('div', { class: 'meta' }, when(p.at)), p.reason && h('div', { class: 'text' }, p.reason))))),
-        isBureau() && !doc.closed && action('Clore la signature', async () => { if (confirm('Clore la signature de ce document ?')) { await api(`documents/${doc.id}/close`, {}); await render(); } }, 'ghost'),
+        isBureau() && !doc.closed && action(t('Clore la signature'), async () => { if (confirm(t('Clore la signature de ce document ?'))) { await api(`documents/${doc.id}/close`, {}); await render(); } }, 'ghost'),
       ),
     ),
   ];
@@ -392,7 +392,7 @@ function live(container, load, draw) {
     if (next === last) return;
     last = next;
     const nodes = draw(data);
-    container.replaceChildren(...(nodes.length ? nodes : [empty('Rien pour le moment.')]));
+    container.replaceChildren(...(nodes.length ? nodes : [empty(t('Rien pour le moment.'))]));
     container.scrollTop = container.scrollHeight;
   };
   poll = setInterval(() => refresh().catch(() => {}), 4000);
@@ -401,24 +401,24 @@ function live(container, load, draw) {
 
 // ---- Messages ----
 async function messagesView(id) {
-  if (!me.user.delegationId) return [title('Messages'), empty('Les messages sont privés entre délégations : le Bureau n’y a pas accès.')];
+  if (!me.user.delegationId) return [title(t('Messages')), empty(t('Les messages sont privés entre délégations : le Bureau n’y a pas accès.'))];
   const others = me.delegations.filter((d) => d.id !== me.user.delegationId);
   const other = others.find((d) => d.id === Number(id));
-  const menu = h('nav', { class: 'card list', 'aria-label': 'Délégations' }, others.map((d) => h('a', { href: `#/messages/${d.id}`, 'aria-current': other?.id === d.id ? 'page' : null }, d.name)));
-  let thread = empty('Choisissez une délégation à qui écrire.');
+  const menu = h('nav', { class: 'card list', 'aria-label': t('Délégations') }, others.map((d) => h('a', { href: `#/messages/${d.id}`, 'aria-current': other?.id === d.id ? 'page' : null }, d.name)));
+  let thread = empty(t('Choisissez une délégation à qui écrire.'));
   if (other) {
     const box = h('div', { class: 'thread', 'aria-live': 'polite' });
     const refresh = live(box, () => api(`messages/${other.id}`), (messages) => messages.map((m) => h('div', { class: `message ${m.fromId === me.user.delegationId ? 'mine' : ''}` },
       h('div', { class: 'meta' }, `${m.author}, ${when(m.at)}`), h('div', { class: 'text' }, m.body))));
-    thread = h('div', { class: 'card' }, h('h2', {}, `Échange avec : ${other.name}`), box,
-      form('Envoyer', [field('Message', area('body', { required: true, maxlength: 4000, rows: 3 }))], async (data, node) => {
+    thread = h('div', { class: 'card' }, h('h2', {}, t('Échange avec : {d}', { d: other.name })), box,
+      form(t('Envoyer'), [field(t('Message'), area('body', { required: true, maxlength: 4000, rows: 3 }))], async (data, node) => {
         await api(`messages/${other.id}`, { body: data.get('body') });
         node.reset();
         await refresh();
       }));
     await refresh();
   }
-  return [title('Messages', 'Diplomatie de couloir : seuls les membres des deux délégations lisent l’échange.'), h('div', { class: 'columns reverse' }, menu, h('section', {}, thread))];
+  return [title(t('Messages'), t('Diplomatie de couloir : seuls les membres des deux délégations lisent l’échange.')), h('div', { class: 'columns reverse' }, menu, h('section', {}, thread))];
 }
 
 // ---- Débats ----
@@ -426,35 +426,35 @@ async function debatesView(id) {
   if (!id) {
     const debates = await api('debates');
     return [
-      title('Débats', 'Les séances ouvertes par la présidence.'),
-      isBureau() && h('details', { class: 'card' }, h('summary', {}, 'Ouvrir un débat'), form('Ouvrir la séance', [
-        field('Sujet', input('title', { required: true, maxlength: 160 })),
-        field('Présentation', area('body', { required: true })),
+      title(t('Débats'), t('Les séances ouvertes par la présidence.')),
+      isBureau() && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un débat')), form(t('Ouvrir la séance'), [
+        field(t('Sujet'), input('title', { required: true, maxlength: 160 })),
+        field(t('Présentation'), area('body', { required: true })),
       ], async (data) => { const r = await api('debates', Object.fromEntries(data)); location.hash = `#/debats/${r.id}`; })),
       debates.length ? debates.map((d) => h('a', { class: 'card item', href: `#/debats/${d.id}` }, h('h3', {}, d.title),
-        h('div', { class: 'row meta' }, `${d.count} intervention(s)`, h('span', { class: 'tag' }, d.closed ? 'Clos' : 'En séance')))) : empty('Aucun débat pour le moment.'),
+        h('div', { class: 'row meta' }, t('{n} intervention(s)', { n: d.count }), h('span', { class: 'tag' }, d.closed ? t('Clos') : t('En séance'))))) : empty(t('Aucun débat pour le moment.')),
     ];
   }
   const { debate } = await api(`debates/${id}`);
   const box = h('div', { class: 'thread tall', 'aria-live': 'polite' });
   const refresh = live(box, async () => (await api(`debates/${id}`)).speeches, (speeches) => speeches.map((s) => h('article', { class: `speech ${s.stance}` },
-    h('div', { class: 'row' }, h('strong', {}, s.delegation || 'Présidence'), h('span', { class: `tag ${s.stance}` }, STANCES[s.stance])),
+    h('div', { class: 'row' }, h('strong', {}, s.delegation || t('Présidence')), h('span', { class: `tag ${s.stance}` }, STANCES[s.stance])),
     h('div', { class: 'text' }, s.body), h('div', { class: 'meta' }, `${s.author}, ${when(s.at)}`))));
   await refresh();
   return [
-    h('p', {}, h('a', { href: '#/debats' }, '← Tous les débats')),
-    title(debate.title, debate.closed ? 'Débat clos' : 'En séance'),
+    h('p', {}, h('a', { href: '#/debats' }, t('← Tous les débats'))),
+    title(debate.title, debate.closed ? t('Débat clos') : t('En séance')),
     h('p', { class: 'card text' }, debate.body),
     box,
-    !debate.closed && h('div', { class: 'card' }, form('Prendre la parole', [
-      !isBureau() && field('Position', select('stance', [['pour', 'Pour'], ['contre', 'Contre'], ['neutre', 'Neutre']], 'neutre')),
-      field('Intervention', area('body', { required: true, maxlength: 4000 })),
+    !debate.closed && h('div', { class: 'card' }, form(t('Prendre la parole'), [
+      !isBureau() && field(t('Position'), select('stance', [['pour', t('Pour')], ['contre', t('Contre')], ['neutre', t('Neutre')]], 'neutre')),
+      field(t('Intervention'), area('body', { required: true, maxlength: 4000 })),
     ].filter(Boolean), async (data, node) => {
       await api(`debates/${id}/speeches`, Object.fromEntries(data));
       node.querySelector('textarea').value = '';
       await refresh();
     })),
-    isBureau() && !debate.closed && action('Clore le débat', async () => { if (confirm('Clore ce débat ?')) { await api(`debates/${id}/close`, {}); await render(); } }, 'ghost'),
+    isBureau() && !debate.closed && action(t('Clore le débat'), async () => { if (confirm(t('Clore ce débat ?'))) { await api(`debates/${id}/close`, {}); await render(); } }, 'ghost'),
   ];
 }
 
@@ -462,20 +462,20 @@ async function debatesView(id) {
 async function bureauView() {
   const data = await api('admin');
   return [
-    title('Bureau', 'Délégations, codes d’inscription et rôles.'),
-    h('div', { class: 'card' }, h('h2', {}, 'Délégations'),
-      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, 'Délégation'), h('th', {}, 'Code d’inscription'), h('th', {}))),
+    title(t('Bureau'), t('Délégations, codes d’inscription et rôles.')),
+    h('div', { class: 'card' }, h('h2', {}, t('Délégations')),
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('Délégation')), h('th', {}, t('Code d’inscription')), h('th', {}))),
         h('tbody', {}, data.delegations.map((d) => h('tr', {}, h('td', {}, d.name), h('td', {}, h('code', {}, d.code)),
-          h('td', {}, action('Nouveau code', async () => { if (confirm(`Changer le code de ${d.name} ? L’ancien ne fonctionnera plus.`)) { await api(`admin/delegations/${d.id}/code`, {}); await render(); } }, 'link')))))),
-      form('Créer la délégation', [field('Nom', input('name', { required: true, maxlength: 60 }))], async (f) => { await api('admin/delegations', Object.fromEntries(f)); await start(); }),
-      h('p', { class: 'meta' }, 'Code réservé aux membres du Bureau : ', h('code', {}, data.bureauCode))),
-    h('div', { class: 'card' }, h('h2', {}, 'Membres'), data.users.filter((u) => u.role !== 'bureau').map((u) => {
+          h('td', {}, action(t('Nouveau code'), async () => { if (confirm(t('Changer le code de {d} ? L’ancien ne fonctionnera plus.', { d: d.name }))) { await api(`admin/delegations/${d.id}/code`, {}); await render(); } }, 'link')))))),
+      form(t('Créer la délégation'), [field(t('Nom'), input('name', { required: true, maxlength: 60 }))], async (f) => { await api('admin/delegations', Object.fromEntries(f)); await start(); }),
+      h('p', { class: 'meta' }, t('Code réservé aux membres du Bureau : '), h('code', {}, data.bureauCode))),
+    h('div', { class: 'card' }, h('h2', {}, t('Membres')), data.users.filter((u) => u.role !== 'bureau').map((u) => {
       const where = select('delegationId', data.delegations.map((d) => [d.id, d.name]), u.delegationId);
       const role = select('role', seatOptions(), u.role);
-      where.setAttribute('aria-label', `Délégation de ${u.name}`);
-      role.setAttribute('aria-label', `Rôle de ${u.name}`);
+      where.setAttribute('aria-label', t('Délégation de {n}', { n: u.name }));
+      role.setAttribute('aria-label', t('Rôle de {n}', { n: u.name }));
       return h('div', { class: 'member' }, h('div', {}, u.name, h('div', { class: 'meta' }, u.email)), where, role,
-        action('Enregistrer', async () => { await api(`admin/users/${u.id}`, { delegationId: where.value, role: role.value }); toast('Enregistré.'); await render(); }, 'ghost'));
+        action(t('Enregistrer'), async () => { await api(`admin/users/${u.id}`, { delegationId: where.value, role: role.value }); toast(t('Enregistré.')); await render(); }, 'ghost'));
     })),
   ];
 }
@@ -486,11 +486,11 @@ let turn = 0;
 
 function menu(section) {
   const member = me?.user;
-  const links = [['', 'Accueil'], ['actualite', 'Actualité'],
-    member && ['delegation', member.role === 'bureau' ? 'Le Bureau' : 'Ma délégation'], member && ['documents', 'Documents'],
-    member && ['messages', 'Messages'], member && ['debats', 'Débats'], member?.role === 'bureau' && ['bureau', 'Gestion']].filter(Boolean);
+  const links = [['', t('Accueil')], ['actualite', t('Actualité')],
+    member && ['delegation', member.role === 'bureau' ? t('Le Bureau') : t('Ma délégation')], member && ['documents', t('Documents')],
+    member && ['messages', t('Messages')], member && ['debats', t('Débats')], member?.role === 'bureau' && ['bureau', t('Gestion')]].filter(Boolean);
   nav.replaceChildren(...links.map(([key, label]) => h('a', { href: `#/${key}`, 'aria-current': key === section ? 'page' : null }, label)),
-    member ? action('Se déconnecter', leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, 'Se connecter'));
+    member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
 }
 
 async function render() {
@@ -509,11 +509,11 @@ async function render() {
     main.replaceChildren(...banner, h('div', { class: 'section page' }, h('div', { class: 'section-inner' }, nodes.filter((n) => !banner.includes(n)))));
   };
   // Les pages publiques s'affichent pour tout le monde ; les autres demandent un compte rattaché.
-  if (recovering) return show([title('Nouveau mot de passe'), passwordView()]);
+  if (recovering) return show([title(t('Nouveau mot de passe')), passwordView()]);
   if (!PUBLIC.includes(section)) {
-    if (!supa.configured) return show(h('p', { class: 'notice' }, 'L’espace des délégations n’est pas encore ouvert.'));
-    if (!me) return show([title('Espace des délégations', 'Réservé aux membres de l’ESCLD inscrits dans une délégation.'), authView()]);
-    if (!me.user) return show([title('Rejoindre ma délégation', 'Avec le code remis par le Bureau.'), joinView()]);
+    if (!supa.configured) return show(h('p', { class: 'notice' }, t('L’espace des délégations n’est pas encore ouvert.')));
+    if (!me) return show([title(t('Espace des délégations'), t('Réservé aux membres de l’ESCLD inscrits dans une délégation.')), authView()]);
+    if (!me.user) return show([title(t('Rejoindre ma délégation'), t('Avec le code remis par le Bureau.')), joinView()]);
     if (section === 'connexion') { location.hash = '#/delegation'; return; }
   }
   try {
