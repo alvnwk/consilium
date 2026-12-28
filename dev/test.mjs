@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons', 'asm_cases', 'asm_adjustments', 'asm_push_subs']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -310,4 +310,41 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   const saved = await ok(bureau, 'season', { p_id: season.id });
   assert.ok(saved.texts.length > 0 && saved.delegations.length >= 2);
   assert.ok(!/Bonjour|Traité test|Entre nous/.test(JSON.stringify(saved)));
+
+  // Cour de justice : deux voix pour saisir, le Bureau statue, les indicateurs suivent.
+  const pact = { p_title: 'Pacte', p_object: 'O', p_preamble: 'C', p_commitments: 'E', p_months: 12, p_parties: [gr.id], p_public: true };
+  await ok(chefPl, 'propose_treaty', pact);
+  const pactId = (await ok(pl2, 'propose_treaty', pact)).id;
+  await ok(gr1, 'answer_treaty', { p_treaty: pactId, p_accept: true });
+  await ok(gr2, 'answer_treaty', { p_treaty: pactId, p_accept: true });
+  const score = async (id) => (await ok(bureau, 'public_indicators')).delegations.find((d) => d.id === id);
+  assert.equal((await score(gr.id)).economie, 54);
+  const complaint = { p_treaty: pactId, p_accused: gr.id, p_facts: 'Faits' };
+  assert.equal((await ok(chefPl, 'report_violation', complaint)).pending, true);
+  const caseId = (await ok(pl2, 'report_violation', complaint)).id;
+  await assert.rejects(ok(gr1, 'rule_case', { p_case: caseId, p_violation: false, p_ruling: 'non' }));
+  await ok(gr1, 'defend', { p_case: caseId, p_text: 'Défense' });
+  await ok(gr2, 'defend', { p_case: caseId, p_text: 'Défense' });
+  await ok(bureau, 'rule_case', { p_case: caseId, p_violation: true, p_ruling: 'Établie' });
+  assert.equal((await ok(gr1, 'cases_list'))[0].status, 'violation');
+  assert.ok((await score(gr.id)).reputation < 50);
+
+  // Sanction : vote à la majorité qualifiée sans la cible ; la suspension empêche de voter.
+  const sanction = (await ok(bureau, 'create_sanction', { p_target: gr.id, p_type: 'suspension', p_days: 7, p_reason: 'Motif' })).id;
+  await assert.rejects(ok(gr1, 'vote', { p_document: sanction, p_choice: 'refuse', p_reason: '' }));
+  assert.equal((await ok(bureau, 'public_sanctions')).length, 0);
+  for (const who of [chefPl, pl2]) await ok(who, 'vote', { p_document: sanction, p_choice: 'signe', p_reason: '' });
+  for (const d of (await ok(bureau, 'documents_list')).find((x) => x.id === sanction).parties.filter((x) => !x.decision)) assert.ok(d);
+  await ok(bureau, 'close_document', { p_document: sanction });
+  assert.equal((await ok(bureau, 'public_sanctions')).length, 1);
+  const later = (await ok(bureau, 'create_document', { p_title: 'Après', p_body: '?', p_delegations: [pl.id, gr.id], p_kind: 'vote' })).id;
+  await assert.rejects(ok(gr1, 'vote', { p_document: later, p_choice: 'signe', p_reason: '' }), /suspendue/);
+  await ok(bureau, 'lift_sanction', { p_document: sanction });
+  await ok(gr1, 'vote', { p_document: later, p_choice: 'signe', p_reason: '' });
+  await ok(bureau, 'adjust', { p_delegation: pl.id, p_indicator: 'economie', p_delta: -20, p_reason: 'Crise' });
+  assert.equal((await score(pl.id)).economie, 34);
+
+  // Notifications : adresse reconnue seulement, remise avec l'alerte.
+  await assert.rejects(ok(chefPl, 'push_subscribe', { p_endpoint: 'https://exemple.test/x', p_p256dh: 'p'.repeat(40), p_auth: 'a'.repeat(16) }));
+  await ok(chefPl, 'push_subscribe', { p_endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p_p256dh: 'p'.repeat(40), p_auth: 'a'.repeat(16) });
 });

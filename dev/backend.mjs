@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 
 const root = new URL('../', import.meta.url);
-const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2', png: 'image/png', json: 'application/json', webmanifest: 'application/manifest+json' };
 
 export async function createDatabase() {
   const db = new PGlite();
@@ -46,7 +46,7 @@ export async function startServer(db, port = 0) {
     if (path === '/auth/v1/recover') return [200, {}];
     const name = /^\/rest\/v1\/rpc\/(asm_[a-z_]+)$/.exec(path)?.[1];
     if (!name) return [404, { msg: 'Introuvable.' }];
-    const keys = Object.keys(body).filter((k) => /^p_[a-z_]+$/.test(k));
+    const keys = Object.keys(body).filter((k) => /^p_[a-z0-9_]+$/.test(k));
     const values = keys.map((k) => (body[k] !== null && typeof body[k] === 'object' ? JSON.stringify(body[k]) : body[k]));
     try {
       const result = await db.transaction(async (tx) => {

@@ -112,6 +112,7 @@ async function treatiesView(id) {
       title(one.title, TREATY_STATUS[one.status]),
       motionList(motions.filter((m) => m.payload.treaty === one.id), describe),
       treatyDocument(one),
+      mine?.status === 'signe' && one.status === 'vigueur' && reportForm(one),
       mine?.status === 'attente' && one.status === 'propose' && h('div', { class: 'row start' },
         action(t('Signer le traité'), run(`treaties/${one.id}/answer`, { accept: true })), action(t('Refuser'), run(`treaties/${one.id}/answer`, { accept: false }), 'danger')),
       mine?.status === 'signe' && ['propose', 'vigueur'].includes(one.status) && action(one.status === 'propose' ? t('Retirer la proposition') : t('Se retirer du traité'),
@@ -165,7 +166,9 @@ function report(name, d) {
     section(t('Traités'), d.treaties.map((x) => treatyDocument(x))),
     section(t('Alliances officielles'), d.alliances.map((a) => h('p', {}, h('strong', {}, a.name), ` : ${(a.members || []).join(', ')}`))),
     section(t('Débats'), d.debates.map((x) => h('div', {}, h('h3', {}, x.title), x.speeches.map((s) => h('p', {}, h('strong', {}, `${s.delegation || t('Présidence')} : `), s.body))))),
-    section(t('Événements de crise'), d.events.map((e) => h('p', {}, h('strong', {}, e.title), ` : ${e.body}`))));
+    section(t('Événements de crise'), d.events.map((e) => h('p', {}, h('strong', {}, e.title), ` : ${e.body}`))),
+    section(t('Cour de justice'), (d.cases || []).map((c) => h('p', {}, h('strong', {}, `${c.plaintiff} / ${c.accused} : ${CASE_STATUS[c.status]}`), h('br'), c.ruling))),
+    section(t('Indicateurs'), (d.indicators || []).map((x) => h('p', {}, h('strong', {}, x.name), ` : ${Object.entries(INDICATORS).map(([k, label]) => `${label} ${x[k]}`).join(', ')}`))));
   const style = 'body{font-family:Georgia,serif;max-width:760px;margin:40px auto;padding:0 20px;line-height:1.6;color:#1b2440}h1,h2{border-bottom:2px solid #b8934a;padding-bottom:6px}.signatures{display:flex;gap:30px;flex-wrap:wrap}.signatures div{display:flex;flex-direction:column}';
   return `<!doctype html><html lang="${LANG}"><head><meta charset="utf-8"><title>Consilium</title><style>${style}</style></head>${body.outerHTML}</html>`;
 }

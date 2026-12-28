@@ -119,6 +119,13 @@ async function api(path, body) {
       if (sub === 'answer') return r('answer_treaty', { p_treaty: n, p_accept: body.accept });
       return r('denounce_treaty', { p_treaty: n });
     case 'export': return r('export');
+    case 'sanctions': return id ? r('lift_sanction', { p_document: n }) : r('create_sanction', { p_target: Number(body.target), p_type: body.type, p_days: Number(body.days), p_reason: body.reason, p_deadline: body.deadline });
+    case 'cases':
+      if (!id) return body ? r('report_violation', { p_treaty: body.treaty, p_accused: body.accused, p_facts: body.facts }) : r('cases_list');
+      if (sub === 'defend') return r('defend', { p_case: n, p_text: body.text });
+      return r('rule_case', { p_case: n, p_violation: body.violation, p_ruling: body.ruling });
+    case 'adjustments': return r('adjust', { p_delegation: Number(body.delegationId), p_indicator: body.indicator, p_delta: Number(body.delta), p_reason: body.reason });
+    case 'push': return id === 'off' ? r('push_unsubscribe', { p_endpoint: body.endpoint }) : r('push_subscribe', { p_endpoint: body.endpoint, p_p256dh: body.p256dh, p_auth: body.auth });
     case 'seasons':
       if (id) return r('season', { p_id: n });
       return body ? r('close_season', { p_name: body.name, p_confirm: body.confirm }) : r('seasons_list');

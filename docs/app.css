@@ -143,3 +143,10 @@ table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(-
 .treaty-end { margin-top: 26px; }
 .signatures { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
 .signatures div { display: flex; flex-direction: column; min-width: 180px; padding: 10px 14px; border-top: 2px solid var(--gold); text-align: center; }
+.indicator { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 10px; margin: 8px 0; font-size: 14px; }
+.track { display: block; height: 9px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.gauge { display: block; height: 100%; background: var(--gold); }
+.gauge.low { background: #c02a2f; }
+.gauge.high { background: #2e7d4f; }
+.countries { columns: 4 170px; padding: 0; list-style: none; }
+.countries li { padding: 3px 0; break-inside: avoid; }

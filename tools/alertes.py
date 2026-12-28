@@ -22,6 +22,8 @@ with smtplib.SMTP_SSL('ssl0.ovh.net', 465, context=ssl.create_default_context(),
         alerts = json.load(response)
     failed = 0
     for alert in alerts:
+        if not alert['email']:
+            continue
         message = EmailMessage()
         message['From'] = f'Consilium ESCLD <{sender}>'
         message['To'] = alert['email']
@@ -32,4 +34,27 @@ with smtplib.SMTP_SSL('ssl0.ovh.net', 465, context=ssl.create_default_context(),
             smtp.send_message(message)
         except smtplib.SMTPException:
             failed += 1
-    print(f'{len(alerts) - failed} alerte(s) envoyée(s), {failed} échec(s).')
+    mails = sum(1 for a in alerts if a['email'])
+    print(f'{mails - failed} e-mail(s) envoyé(s), {failed} échec(s).')
+
+# Notifications sur les appareils abonnés (facultatif : secret VAPID_PRIVATE_KEY).
+private = os.environ.get('VAPID_PRIVATE_KEY')
+if private:
+    from pywebpush import webpush, WebPushException
+    sent = lost = 0
+    for alert in alerts:
+        for sub in alert.get('push', []):
+            try:
+                webpush({'endpoint': sub['endpoint'], 'keys': {'p256dh': sub['p256dh'], 'auth': sub['auth']}},
+                        json.dumps({'body': alert['subject'], 'path': alert['path']}),
+                        vapid_private_key=private, vapid_claims={'sub': f'mailto:{sender}'}, ttl=86400, timeout=20)
+                sent += 1
+            except WebPushException as error:
+                lost += 1
+                if error.response is not None and error.response.status_code in (404, 410):  # appareil désabonné
+                    gone = urllib.request.Request(f'{url}/rest/v1/rpc/asm_push_gone', data=json.dumps({'p_token': token, 'p_endpoint': sub['endpoint']}).encode(),
+                                                  headers={'apikey': key, 'Content-Type': 'application/json'})
+                    urllib.request.urlopen(gone, timeout=30).close()
+            except Exception:  # jamais l'adresse de l'appareil dans le journal public
+                lost += 1
+    print(f'{sent} notification(s) envoyée(s), {lost} échec(s).')

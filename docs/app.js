@@ -412,6 +412,8 @@ async function documentsView(id, kind = 'signature') {
     return [
       vote ? title(t('Votes'), t('Les questions que la présidence met aux voix.')) : title(t('Documents'), t('Résolutions, traités et déclarations soumis à la signature.')),
       newDoc,
+      vote && sanctionList(await publicData('public_sanctions')),
+      vote && can('votes') && sanctionForm(),
       documents.length ? documents.map((d) => h('a', { class: 'card item', href: `#/${page}/${d.id}` }, h('h3', {}, d.title),
         h('div', { class: 'row meta' }, d.kind === 'amendement' ? tallyVote(d) : tally(d), d.outcome != null ? h('span', { class: 'tag' }, d.outcome ? t('Adopté') : t('Rejeté')) : d.closed ? h('span', { class: 'tag' }, d.kind === 'amendement' ? (d.adopted ? t('Adopté') : t('Rejeté')) : t('Clos')) : countdown(d))))
         : empty(vote ? t('Aucun vote pour le moment.') : t('Aucun document pour le moment.')),
@@ -686,8 +688,8 @@ async function accessView() {
   ];
 }
 
-const VIEWS = { traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
-const PUBLIC = ['', 'actualite', 'carte', 'journal', 'aide', 'mentions', 'confidentialite'];
+const VIEWS = { cour: courtView, indicateurs: indicatorsView, pays: countriesView, application: appView, traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
+const PUBLIC = ['', 'indicateurs', 'pays', 'application', 'actualite', 'carte', 'journal', 'aide', 'mentions', 'confidentialite'];
 let turn = 0;
 
 // En-tête : les pages ouvertes à tous. Au-dessus, un bandeau pour les pages du Bureau, puis un pour celles des membres.
@@ -705,7 +707,7 @@ function menu(section) {
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
   const pages = [can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')], bureau && !me.user.permissions && ['logs', t('Logs et stats')], bureau && !me.user.permissions && ['saison', t('Saisons')]].filter(Boolean);
   band(subnav, subnavInner, pages.length > 0, t('Bureau'), pages);
-  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')],
+  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')], ['cour', t('Cour')], ['indicateurs', t('Indicateurs')], ['pays', t('Fiches pays')],
     ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], seated && ['alliances', t('Alliances')], ['debats', t('Débats')]].filter(Boolean));
 }
 

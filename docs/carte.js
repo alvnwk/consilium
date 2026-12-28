@@ -158,7 +158,8 @@ async function mapView() {
       svg,
       h('ul', { class: 'legend' }, legend.map(([cls, label]) => h('li', {}, h('span', { class: `dot ${cls}` }), label))),
       h('div', { class: 'columns' },
-        h('section', { class: 'card', 'aria-live': 'polite' }, details(dossier, doc)),
+        h('section', { class: 'card', 'aria-live': 'polite' }, details(dossier, doc),
+          mapState.country && archeLink(countries.find((x) => x.c === mapState.country)?.a, t('Lire la fiche Archè'))),
         h('aside', {}, alliance && h('div', {}, h('h2', {}, alliance.name), h('p', {}, alliance.members.map((m) => m.name).join(', '))),
           h('h2', {}, t('Délégations')),
           holders.size ? h('ul', { class: 'votes' }, [...holders].map(([code, d]) => {

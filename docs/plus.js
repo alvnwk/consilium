@@ -49,6 +49,7 @@ function motionList(motions, describe) {
   const paths = { amend: (x) => [`documents/${x.document}/amend`, { body: x.body }], 'alliance-create': (x) => ['alliances', x],
     'alliance-invite': (x) => [`alliances/${x.alliance}/invite`, { delegationId: x.delegation }], 'alliance-answer': (x) => [`alliances/${x.alliance}/answer`, { accept: x.accept }],
     'treaty-propose': (x) => ['treaties', x], 'treaty-answer': (x) => [`treaties/${x.treaty}/answer`, { accept: x.accept }], 'treaty-denounce': (x) => [`treaties/${x.treaty}/denounce`, {}],
+    'case-report': (x) => ['cases', x], 'case-defend': (x) => [`cases/${x.case}/defend`, { text: x.text }],
     'alliance-show': (x) => [`alliances/${x.alliance}/show`, { shown: x.shown }], 'alliance-leave': (x) => [`alliances/${x.alliance}/leave`, {}] };
   return h('div', { class: 'card pending' }, h('h2', {}, t('En attente d’un deuxième accord')), motions.map((m) => h('div', { class: 'motion' },
     h('p', {}, who(m.author, m.role, myDelegation()), ` : ${describe(m)}`),
@@ -141,7 +142,7 @@ async function dashboardView() {
   const block2 = (name, rows2) => h('section', { class: 'card' }, h('h2', {}, `${name} (${rows2.length})`),
     rows2.length ? h('ul', { class: 'votes' }, rows2) : h('p', { class: 'meta' }, t('Rien en attente.')));
   const kinds = { signature: t('Document'), vote: t('Vote'), amendement: t('Amendement') };
-  const target = (m) => (m.action === 'amend' ? `#/documents/${m.document}` : m.action.startsWith('treaty-') ? '#/traites' : '#/alliances');
+  const target = (m) => (m.action === 'amend' ? `#/documents/${m.document}` : m.action.startsWith('treaty-') ? '#/traites' : m.action.startsWith('case-') ? '#/cour' : '#/alliances');
 
   return [
     heading,
@@ -149,7 +150,7 @@ async function dashboardView() {
     h('div', { class: 'board' },
       block2(t('Votes et signatures'), data.documents.map((d) => row(`#/${pageOf(d.kind)}/${d.id}`, `${kinds[d.kind]} : ${d.title}`,
         [d.voted ? h('span', { class: 'meta' }, t('vous avez voté, en attente des autres')) : h('span', { class: 'tag' }, t('à voter')), countdown(d)]))),
-      block2(t('Approbations'), [...data.motions.map((m) => row(target(m), m.action === 'amend' ? t('Un amendement à approuver') : m.action.startsWith('treaty-') ? t('Une décision sur un traité à approuver') : t('Une décision d’alliance à approuver'))),
+      block2(t('Approbations'), [...data.motions.map((m) => row(target(m), m.action === 'amend' ? t('Un amendement à approuver') : m.action.startsWith('treaty-') ? t('Une décision sur un traité à approuver') : m.action.startsWith('case-') ? t('Une démarche devant la Cour à approuver') : t('Une décision d’alliance à approuver'))),
         ...data.positions.map((x) => row('#/actualite', t('Position à approuver : {t}', { t: x.title })))]),
       block2(t('Messages non lus'), data.messages.map((m) => row(`#/messages/${m.fromId}`, `${flag(delegationById(m.fromId))} ${m.name}`, h('span', { class: 'tag' }, String(m.count))))),
       block2(t('Traités à signer'), (data.treaties || []).map((x) => row(`#/traites/${x.id}`, x.title))),
@@ -205,7 +206,7 @@ const LEGAL = {
       ['Responsable du traitement', 'L’ESCLD est responsable du traitement des données personnelles qu’elle reçoit par l’intermédiaire de ce site, conformément au Règlement général sur la protection des données (RGPD) et à la loi Informatique et Libertés.'],
       ['Données traitées', [['Compte. ', 'Adresse e-mail, mot de passe (conservé sous forme chiffrée par Supabase), nom affiché, délégation et rôle.'],
         ['Simulation. ', 'Les textes que vous publiez, vos votes, vos messages et les ressources que vous déposez.']],
-        'Ces données servent à faire fonctionner la simulation pour les membres de l’association (exécution de l’adhésion) et à protéger les comptes. Les alertes par e-mail peuvent être coupées à tout moment dans « Ma délégation ».'],
+        'Ces données servent à faire fonctionner la simulation pour les membres de l’association (exécution de l’adhésion) et à protéger les comptes. Les alertes par e-mail peuvent être coupées à tout moment dans « Ma délégation ». Si vous activez les notifications sur un appareil, son adresse technique de notification est conservée et l’envoi passe par le service du navigateur (Apple, Google, Mozilla ou Microsoft).'],
       ['Qui voit quoi', [['Public. ', 'Les noms des délégations et leurs pays, les positions adoptées, les alliances que les délégations choisissent d’afficher, les titres et résultats chiffrés du journal.'],
         ['Membres connectés. ', 'Les documents, signatures, votes et débats.'], ['Votre délégation. ', 'Elle seule lit ses votes internes et ses notes ; les messages sont lus par les deux délégations concernées.'],
         ['Bureau et technique. ', 'Le Bureau gère les accès ; les administrateurs techniques de la base peuvent accéder aux données pour la maintenance.']]],
@@ -229,7 +230,7 @@ const LEGAL = {
       ['Controller', 'ESCLD is the controller of the personal data it receives through this site, under the General Data Protection Regulation (GDPR) and French data protection law.'],
       ['Data processed', [['Account. ', 'Email address, password (stored hashed by Supabase), display name, delegation and role.'],
         ['Simulation. ', 'The texts you publish, your votes, your messages and the resources you upload.']],
-        'This data is used to run the simulation for members of the association (performance of membership) and to protect accounts. Email alerts can be switched off at any time under “My delegation”.'],
+        'This data is used to run the simulation for members of the association (performance of membership) and to protect accounts. Email alerts can be switched off at any time under “My delegation”. If you turn on notifications on a device, its technical notification address is stored and delivery goes through the browser’s service (Apple, Google, Mozilla or Microsoft).'],
       ['Who sees what', [['Public. ', 'Delegation names and countries, adopted positions, alliances that delegations choose to show, titles and vote counts in the journal.'],
         ['Signed-in members. ', 'Documents, signatures, votes and debates.'], ['Your delegation. ', 'It alone reads its internal votes and notes; messages are read by the two delegations concerned.'],
         ['Board and technical staff. ', 'The Board manages access; technical administrators of the database may access data for maintenance.']]],
