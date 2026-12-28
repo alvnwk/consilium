@@ -1,0 +1,3 @@
+{ "name": "consilium-escld", "private": true, "type": "module",
+  "scripts": { "preview": "node dev/server.mjs", "test": "node --test dev/test.mjs" },
+  "devDependencies": { "@electric-sql/pglite": "0.2.17" } }

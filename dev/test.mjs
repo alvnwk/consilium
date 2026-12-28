@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import { createDatabase, startServer } from './backend.mjs';
+
+test('comptes, droits, signatures, messages, débats, ressources, suppression', async (t) => {
+  const db = await createDatabase();
+  const server = await startServer(db);
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  async function post(path, body, token) {
+    const res = await fetch(base + path, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: JSON.stringify(body) });
+    return { status: res.status, data: await res.json() };
+  }
+  const rpc = (token, name, params = {}) => post(`/rest/v1/rpc/asm_${name}`, params, token);
+  const ok = async (...args) => { const r = await rpc(...args); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; };
+  const refused = async (pattern, ...args) => { const r = await rpc(...args); assert.equal(r.status, 400); assert.match(r.data.message, pattern); };
+  const signup = async (name) => (await post('/auth/v1/signup', { email: `${name}@ex.test`, password: 'mot-de-passe-de-test' })).data.access_token;
+  const join = async (name, code, p_role = null) => {
+    const token = await signup(name);
+    const r = await ok(token, 'join', { p_name: name, p_code: code, p_role });
+    assert.equal(r.error, undefined);
+    return token;
+  };
+
+  const bureauCode = (await db.query("select value from asm_settings where key = 'bureau_code'")).rows[0].value;
+  const intrus = await signup('intrus');
+  assert.equal((await ok(intrus, 'me')).user, null);
+  for (let i = 0; i < 10; i++) assert.match((await ok(intrus, 'join', { p_name: 'x', p_code: 'FAUX', p_role: 'juriste' })).error, /inconnu/);
+  assert.match((await ok(intrus, 'join', { p_name: 'x', p_code: bureauCode, p_role: null })).error, /Trop de tentatives/);
+  await refused(/membres/, intrus, 'documents_list');
+  await refused(/permission denied/, null, 'me');
+  await refused(/permission denied/, intrus, 'who', { p_kind: 'membre' });
+
+  const bureau = await join('bureau', bureauCode);
+  for (const p_name of ['France', 'Italie', 'Pologne']) await ok(bureau, 'create_delegation', { p_name });
+  const [fr, it, pl] = (await ok(bureau, 'admin')).delegations;
+  const chefFr = await join('cheffr', fr.code, 'porte-parole');
+  const delFr = await join('delfr', fr.code, 'emissaire');
+  const extra = await signup('extra');
+  assert.match((await ok(extra, 'join', { p_name: 'x', p_code: fr.code, p_role: 'emissaire' })).error, /déjà pris/);
+  const thirdFr = await join('thirdfr', fr.code, 'juriste');
+  assert.match((await ok(extra, 'join', { p_name: 'x', p_code: fr.code, p_role: 'juriste' })).error, /complet/);
+  const chefIt = await join('chefit', it.code, 'juriste');
+  const delIt = await join('delit', it.code, 'emissaire');
+  const chefPl = await join('chefpl', pl.code, 'porte-parole');
+  await refused(/Bureau/, chefFr, 'admin');
+
+  // Les tables elles-mêmes sont fermées, même à un membre connecté.
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions']) {
+    await assert.rejects(db.transaction(async (tx) => {
+      await tx.exec('set local role authenticated');
+      await tx.query(`select * from ${table}`);
+    }), /permission denied/);
+  }
+
+  const doc = (await ok(bureau, 'create_document', { p_title: 'Traité', p_body: 'Texte', p_delegations: [fr.id, it.id] })).id;
+  const vote = (p_choice, p_reason = '') => ({ p_document: doc, p_choice, p_reason });
+  const party = async (token, name) => (await ok(token, 'documents_list'))[0].parties.find((x) => x.delegation === name);
+  await refused(/pas partie/, chefPl, 'vote', vote('signe'));
+  await refused(/Motif/, chefIt, 'vote', vote('refuse'));
+  await ok(chefFr, 'vote', vote('signe'));
+  await ok(chefFr, 'vote', vote('signe'));
+  assert.equal((await party(chefFr, 'France')).decision, null, 'une seule voix ne décide rien');
+  assert.equal((await ok(chefIt, 'documents_list'))[0].votes.length, 0, 'votes internes invisibles des autres');
+  await ok(delFr, 'vote', vote('refuse', 'Non'));
+  await ok(thirdFr, 'vote', vote('signe'));
+  assert.equal((await party(chefFr, 'France')).decision, 'signe');
+  await refused(/définitive/, delFr, 'vote', vote('signe'));
+  await ok(chefIt, 'vote', vote('refuse', 'Trop court'));
+  await ok(delIt, 'vote', vote('refuse', 'Trop cher'));
+  assert.match((await party(chefPl, 'Italie')).reason, /Trop/);
+
+  // Prises de position : publiques seulement après accord d'un deuxième membre.
+  await refused(/Bureau/, chefFr, 'create_news', { p_title: 't', p_summary: 's', p_url: '', p_source: '' });
+  await ok(bureau, 'create_news', { p_title: 'Sujet', p_summary: 'Résumé', p_url: '', p_source: '' });
+  const news = async () => (await ok(null, 'public_news'))[0]; // lisible sans compte
+  const id = (await news()).id;
+  await ok(chefFr, 'propose', { p_news: id, p_stance: 'deplore', p_body: 'Nous déplorons.' });
+  assert.equal((await news()).positions.length, 0);
+  let [draft] = await ok(delFr, 'drafts');
+  assert.equal((await ok(chefIt, 'drafts')).length, 0);
+  await refused(/autre membre/, chefFr, 'approve', { p_position: draft.id, p_version: draft.version });
+  await refused(/introuvable/, chefIt, 'approve', { p_position: draft.id, p_version: draft.version });
+  await ok(chefFr, 'propose', { p_news: id, p_stance: 'condamne', p_body: 'Nous condamnons.' });
+  await refused(/changé/, delFr, 'approve', { p_position: draft.id, p_version: draft.version });
+  [draft] = await ok(delFr, 'drafts');
+  await ok(delFr, 'approve', { p_position: draft.id, p_version: draft.version });
+  assert.equal((await news()).positions[0].stance, 'condamne');
+  await refused(/déjà adoptée/, thirdFr, 'propose', { p_news: id, p_stance: 'salue', p_body: 'x' });
+
+  // Le Bureau échange deux sièges.
+  const users = (await ok(bureau, 'admin')).users;
+  await ok(bureau, 'set_member', { p_user: users.find((u) => u.name === 'cheffr').id, p_delegation: it.id, p_role: 'juriste' });
+  assert.equal((await ok(chefIt, 'me')).user.delegationId, fr.id);
+  assert.equal((await ok(chefFr, 'me')).user.delegationId, it.id);
+  await ok(bureau, 'set_member', { p_user: users.find((u) => u.name === 'cheffr').id, p_delegation: fr.id, p_role: 'porte-parole' });
+
+  await ok(chefFr, 'send_message', { p_other: it.id, p_body: 'Secret' });
+  assert.equal((await ok(chefIt, 'messages_list', { p_other: fr.id })).length, 1);
+  assert.equal((await ok(chefPl, 'messages_list', { p_other: fr.id })).length, 0, 'un tiers ne lit rien');
+  await refused(/délégation/, bureau, 'messages_list', { p_other: fr.id });
+
+  const debate = (await ok(bureau, 'create_debate', { p_title: 'Sujet', p_body: 'Présentation' })).id;
+  await ok(delFr, 'speak', { p_debate: debate, p_stance: 'pour', p_body: 'Oui' });
+  await refused(/Position/, delFr, 'speak', { p_debate: debate, p_stance: 'presidence', p_body: 'x' });
+  await ok(bureau, 'close_debate', { p_debate: debate });
+  await refused(/clos/, delFr, 'speak', { p_debate: debate, p_stance: 'pour', p_body: 'Tard' });
+
+  const resource = { p_delegation: it.id, p_title: 'Note', p_body: '', p_url: '', p_file_name: 'note.txt', p_file_data: 'Ym9uam91cg==' };
+  await ok(delFr, 'add_resource', resource); // la destination demandée par un délégué est ignorée
+  const [note] = await ok(chefFr, 'resources_list');
+  assert.equal(note.delegation, 'France');
+  assert.equal((await ok(chefIt, 'resources_list')).length, 0);
+  await refused(/introuvable/, chefIt, 'resource_file', { p_id: note.id });
+  assert.equal((await ok(chefFr, 'resource_file', { p_id: note.id })).data, 'Ym9uam91cg==');
+  await refused(/http/, delFr, 'add_resource', { ...resource, p_url: 'javascript:alert(1)', p_file_name: null, p_file_data: null });
+
+  await ok(chefFr, 'delete_account');
+  assert.equal((await party(bureau, 'France')).decision, 'signe');
+});

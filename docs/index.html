@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Consilium · ESCLD</title>
+  <meta name="description" content="Consilium, la simulation diplomatique de l’European Student Council for Law and Diplomacy : des délégations de trois membres face à l’actualité internationale.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="stylesheet" href="assets/css/style.css">
+  <link rel="stylesheet" href="assets/css/institution.css">
+  <link rel="stylesheet" href="app.css">
+  <script src="theme.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Aller au contenu</a>
+  <header class="site-header">
+    <div class="utility-bar">
+      <div class="utility-inner">
+        <a href="https://escld.eu/fr/">escld.eu</a>
+        <button class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Mode nuit"><span>Jour</span><span>Nuit</span></button>
+      </div>
+    </div>
+    <div class="nav-wrap">
+      <a class="brand" href="#/">
+        <img class="brand-mark" src="logo-escld.svg" alt="ESCLD" width="54" height="54">
+        <span><span class="brand-name">Consilium</span><span class="brand-sub">for Law and Diplomacy</span></span>
+      </a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+      <nav id="nav" class="main-nav" aria-label="Navigation principale"></nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+  <footer class="footer">
+    <div class="footer-inner">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a class="brand" href="#/">
+        <img class="brand-mark" src="logo-escld.svg" alt="ESCLD" width="46" height="46">
+        <span><span class="brand-name">Consilium</span><span class="brand-sub">for Law and Diplomacy</span></span>
+      </a>
+          <p>La simulation diplomatique de l’European Student Council for Law and Diplomacy. Ses positions n’engagent aucun État.</p>
+        </div>
+        <nav class="footer-col" aria-label="Consilium">
+          <h3>Consilium</h3>
+          <div class="footer-links"><a href="#/">Accueil</a><a href="#/actualite">Actualité</a><a href="#/connexion">Espace des délégations</a></div>
+        </nav>
+        <nav class="footer-col" aria-label="L’ESCLD">
+          <h3>L’ESCLD</h3>
+          <div class="footer-links"><a href="https://escld.eu/fr/about/">L’association</a><a href="https://escld.eu/fr/councils/">Nos conseils</a><a href="https://escld.eu/fr/join/">Nous rejoindre</a></div>
+        </nav>
+        <div class="footer-col footer-col--contact">
+          <h3>Contact</h3>
+          <div class="footer-links">
+            <a href="mailto:contact@escld.eu">contact@escld.eu</a>
+            <a href="https://www.linkedin.com/company/escld/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+            <a href="https://www.instagram.com/escld.eu/" target="_blank" rel="noopener noreferrer">Instagram</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© European Student Council for Law and Diplomacy</span>
+        <span>Du droit naissent les voix qui rapprochent les nations</span>
+      </div>
+    </div>
+  </footer>
+  <div id="toast" role="status" hidden></div>
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

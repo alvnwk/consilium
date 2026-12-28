@@ -1,0 +1,71 @@
+# Consilium (ESCLD)
+
+Simulation diplomatique : comptes, délégations, ressources, messages, débats, signature de documents.
+Le site (`docs/`) est hébergé sur GitHub Pages ; les comptes et les données sont dans Supabase.
+
+## Mise en ligne
+
+### 1. Supabase (un projet réservé à Consilium)
+
+Ne pas réutiliser le projet de l'espace Nova : il n'accepte que des adresses inscrites d'avance.
+
+1. supabase.com → **New project**, région en Europe.
+2. **SQL Editor** → coller tout `supabase.sql` → **Run**. Noter le `code_du_bureau` affiché.
+3. **Authentication → Sign In / Providers → Email** : désactiver « Confirm email », longueur minimale du mot de passe : 10.
+4. **Project Settings → API** : copier la *Project URL* et la clé *anon* / *publishable* dans `docs/config.js`.
+   Jamais la clé *service_role* / *secret*.
+
+### 2. GitHub et consilium.escld.eu
+
+1. Envoyer le contenu de ce dossier dans le dépôt `alvnwk/consilium` (GitHub Desktop, pour garder le dossier caché `.github`).
+2. **Settings → Pages** : « Deploy from a branch », branche `main`, dossier `/docs`. Le domaine est lu dans `docs/CNAME`.
+3. Chez OVH, zone DNS de `escld.eu` : ajouter `consilium  CNAME  alvnwk.github.io.`
+4. Une fois le certificat prêt, cocher **Enforce HTTPS**.
+5. **Settings → Actions → General → Workflow permissions** : « Read and write permissions » (pour le fil d'actualité).
+6. Dans Supabase, **Authentication → URL Configuration** : `https://consilium.escld.eu` dans *Site URL* et *Redirect URLs*.
+
+Sans Supabase, l'accueil et le fil d'actualité fonctionnent déjà ; l'espace des délégations reste fermé.
+
+### Fil d'actualité
+
+`tools/actualites.mjs` relève le flux français d'ONU Info dans `docs/actualites.json`, une fois par heure
+(`.github/workflows/actualites.yml`, déclenchable à la main depuis l'onglet Actions). GitHub peut retarder
+ces relevés, et les suspend après environ 60 jours sans activité sur le dépôt. Chaque relevé qui change ajoute
+un commit : faire « Pull » avant de modifier le site.
+
+### Style
+
+`docs/assets/` est copié tel quel depuis le site de l'ESCLD (`escld-site/assets`) ; ne rien y modifier,
+les ajouts vont dans `docs/app.css`.
+
+### 3. Premier démarrage
+
+Créer son compte avec le code du Bureau, créer les délégations dans « Gestion », remettre à chacune son code.
+Chaque délégation accueille trois membres, qui choisissent chacun un rôle libre.
+
+## Avant d'inviter des membres
+
+- **Mot de passe oublié** : l'envoi d'e-mails intégré à Supabase est très limité et ne convient pas à des membres.
+  Brancher un service d'envoi (**Authentication → Emails → SMTP Settings**).
+- **Mentions légales et confidentialité** (noms, adresses, messages) : pas encore écrites.
+- Sur l'offre gratuite, un projet Supabase inactif environ une semaine est mis en pause (à réveiller depuis le tableau de bord).
+
+## Règles
+
+Trois rôles (Porte-parole, Émissaire, Juriste), **mêmes droits**.
+
+- **Signer ou refuser** un document : chaque membre vote ; deux voix identiques engagent la délégation, définitivement.
+- **Prendre position** sur un dossier : un membre propose, un deuxième approuve ; la position devient publique, sans nom de membre.
+- **Messages** : entre deux délégations ; le Bureau n'y a pas accès dans le site (l'administrateur Supabase, lui, peut lire la base).
+- **Bureau** : ouvre les dossiers, débats et documents, crée les délégations, réattribue les sièges.
+
+Une délégation d'un seul membre ne peut ni signer ni prendre position.
+
+## Essayer et vérifier en local
+
+    npm install
+    npm run preview    # http://127.0.0.1:4310, données d'exemple effacées à l'arrêt
+    npm test
+
+Comptes d'exemple : `bureau@demo.test`, `france@demo.test`… Mot de passe dans `dev/seed.mjs`.
+L'aperçu imite Supabase avec le vrai `supabase.sql` ; il ne remplace pas un essai sur le vrai projet.
