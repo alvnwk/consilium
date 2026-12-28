@@ -511,7 +511,7 @@ async function messagesView(id) {
   let thread = empty(t('Choisissez une délégation à qui écrire.'));
   if (other) {
     const box = h('div', { class: 'thread', 'aria-live': 'polite' });
-    const refresh = live(box, () => api(`messages/${other.id}`), (messages) => messages.map((m) => h('div', { class: `message ${m.fromId === me.user.delegationId ? 'mine' : ''}` },
+    const refresh = live(box, async () => { const list = await api(`messages/${other.id}`); api(`read/${other.id}`, {}).catch(() => {}); return list; }, (messages) => messages.map((m) => h('div', { class: `message ${m.fromId === me.user.delegationId ? 'mine' : ''}` },
       h('div', { class: 'meta' }, who(m.author, m.role, m.fromId === me.user.delegationId ? myDelegation() : other), ` ${when(m.at)}`), h('div', { class: 'text' }, m.body))));
     thread = h('div', { class: 'card' }, h('h2', {}, t('Échange avec : {d}', { d: other.name })), box,
       form(t('Envoyer'), [field(t('Message'), area('body', { required: true, maxlength: 4000, rows: 3 }))], async (data, node) => {
@@ -680,8 +680,8 @@ async function accessView() {
   ];
 }
 
-const VIEWS = { alliances: alliancesView, journal: journalView, mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
-const PUBLIC = ['', 'actualite', 'carte', 'journal', 'mentions', 'confidentialite'];
+const VIEWS = { bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
+const PUBLIC = ['', 'actualite', 'carte', 'journal', 'aide', 'mentions', 'confidentialite'];
 let turn = 0;
 
 // En-tête : les pages ouvertes à tous. Au-dessus, un bandeau pour les pages du Bureau, puis un pour celles des membres.
@@ -689,16 +689,17 @@ function menu(section) {
   const member = me?.user;
   const bureau = isBureau();
   const seated = Boolean(member?.delegationId);
-  const link = ([key, label]) => h('a', { href: `#/${key}`, 'aria-current': key === section ? 'page' : null }, label);
+  const link = ([key, label, count]) => h('a', { href: `#/${key}`, 'aria-current': key === section ? 'page' : null }, label,
+    count > 0 && h('span', { class: 'badge' }, String(count)));
   const band = (node, inner, shown, name, links) => {
     node.hidden = !shown;
     inner.replaceChildren(...(shown ? [h('span', { class: 'sub-nav-label' }, name), ...links.map(link)] : []));
   };
-  nav.replaceChildren(...[['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')], ['journal', t('Journal')]].map(link),
+  nav.replaceChildren(...[['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')], ['journal', t('Journal')], ['aide', t('Mode d’emploi')]].map(link),
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
   const pages = [can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')]].filter(Boolean);
   band(subnav, subnavInner, pages.length > 0, t('Bureau'), pages);
-  band(membernav, membernavInner, Boolean(member), t('Membres'), [['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')],
+  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')],
     ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], seated && ['alliances', t('Alliances')], ['debats', t('Débats')]].filter(Boolean));
 }
 
@@ -707,6 +708,9 @@ async function render() {
   const current = ++turn;
   const [, section = '', id] = location.hash.split('/');
   menu(section);
+  if (me?.user?.delegationId) {
+    api('dashboard').then((data) => { if (me?.user && current === turn) { me.todo = data; menu(section); } }).catch(() => {});
+  }
   nav.classList.remove('is-open');
   toggle.setAttribute('aria-expanded', 'false');
   // Les bandeaux de titre restent pleine largeur ; le reste va dans une section, comme sur escld.eu.
@@ -726,7 +730,7 @@ async function render() {
     if (section === 'connexion') { location.hash = '#/delegation'; return; }
   }
   try {
-    show(await (VIEWS[section] || welcomeView)(id), ['', 'mentions', 'confidentialite'].includes(section));
+    show(await (VIEWS[section] || welcomeView)(id), ['', 'aide', 'mentions', 'confidentialite'].includes(section));
   } catch (error) {
     if (error.status === 401) { supa.forget(); me = null; await render(); } else toast(error.message);
   }

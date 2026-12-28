@@ -112,6 +112,8 @@ async function api(path, body) {
       if (sub === 'show') return r('show_alliance', { p_alliance: n, p_shown: body.shown });
       return r('leave_alliance', { p_alliance: n });
     case 'motions': return id ? r('drop_motion', { p_motion: n }) : r('motions_list');
+    case 'dashboard': return r('dashboard');
+    case 'read': return r('mark_read', { p_other: n });
     case 'notify': return r('set_notify', { p_on: body.on });
     case 'admin': {
       if (!id) return r('admin');

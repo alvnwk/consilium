@@ -68,6 +68,11 @@ create table if not exists public.asm_motions (
   id bigint generated always as identity primary key, delegation_id bigint not null references public.asm_delegations(id) on delete cascade,
   action text not null, payload jsonb not null, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
   at timestamptz not null default now(), unique (delegation_id, action, payload));
+-- Dernier message lu par chaque membre, pour chaque délégation correspondante.
+create table if not exists public.asm_reads (
+  user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
+  other_id bigint not null references public.asm_delegations(id) on delete cascade, last_id bigint not null,
+  primary key (user_id, other_id));
 create table if not exists public.asm_outbox (
   id bigint generated always as identity primary key, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
   subject text not null, path text not null, at timestamptz not null default now(), sent_at timestamptz);
@@ -101,7 +106,7 @@ create table if not exists public.asm_resources (
   user_id uuid references public.asm_profiles(user_id) on delete set null, at timestamptz not null default now());
 
 do $$ declare t text; begin
-  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions'] loop
+  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions','reads'] loop
     execute format('alter table public.asm_%s enable row level security', t);
     execute format('revoke all on public.asm_%s from anon, authenticated', t);
   end loop;
@@ -883,6 +888,43 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('email', u.email, 'subject', t.subject, 'path', t.path) order by t.id), '[]') into v
     from taken t join auth.users u on u.id = t.user_id where u.email_confirmed_at is not null;
   return v;
+end $$;
+
+-- ---- Tableau de bord : tout ce qui attend le membre et sa délégation ----
+create or replace function public.asm_dashboard()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  return jsonb_build_object(
+    'documents', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'kind', d.kind, 'title', d.title, 'deadline', d.deadline,
+        'voted', exists (select 1 from asm_votes v where v.document_id = d.id and v.user_id = p.user_id and v.delegation_id = p.delegation_id)) order by d.deadline nulls last, d.id), '[]')
+      from asm_documents d join asm_parties y on y.document_id = d.id and y.delegation_id = p.delegation_id
+      where y.decision is null and not d.closed and not coalesce(d.deadline < now(), false)
+        and not (d.kind = 'signature' and exists (select 1 from asm_documents c where c.parent_id = d.id and not c.closed))),
+    'motions', (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'action', m.action, 'document', m.payload->'document') order by m.id), '[]')
+      from asm_motions m join asm_profiles u on u.user_id = m.user_id and u.delegation_id = m.delegation_id
+      where m.delegation_id = p.delegation_id and m.user_id <> p.user_id),
+    'positions', (select coalesce(jsonb_agg(jsonb_build_object('newsId', n.id, 'title', n.title) order by n.id), '[]')
+      from asm_positions x join asm_news n on n.id = x.news_id
+      where x.delegation_id = p.delegation_id and x.adopted_at is null and not n.closed and x.user_id is distinct from p.user_id and x.user_id is not null),
+    'dossiers', (select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'title', n.title) order by n.id), '[]') from asm_news n
+      where not n.closed and not exists (select 1 from asm_positions x where x.news_id = n.id and x.delegation_id = p.delegation_id)),
+    'invites', (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name) order by a.id), '[]')
+      from asm_alliance_members m join asm_alliances a on a.id = m.alliance_id where m.delegation_id = p.delegation_id and m.status = 'invitee'),
+    'messages', (select coalesce(jsonb_agg(jsonb_build_object('fromId', g.id, 'name', g.name, 'count', c.n) order by g.name), '[]')
+      from (select msg.from_id, count(*) n from asm_messages msg
+            left join asm_reads r on r.user_id = p.user_id and r.other_id = msg.from_id
+            where msg.to_id = p.delegation_id and msg.id > coalesce(r.last_id, 0) group by msg.from_id) c
+      join asm_delegations g on g.id = c.from_id));
+end $$;
+
+create or replace function public.asm_mark_read(p_other bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  insert into asm_reads (user_id, other_id, last_id)
+    select p.user_id, p_other, max(id) from asm_messages where from_id = p_other and to_id = p.delegation_id having max(id) is not null
+    on conflict (user_id, other_id) do update set last_id = excluded.last_id;
 end $$;
 
 -- ---- Droits : seuls les comptes connectés appellent les fonctions, jamais les outils internes ----

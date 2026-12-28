@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -252,4 +252,15 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.ok(mails.some((m) => m.email === 'gr1@ex.test'));
   assert.deepEqual(await ok(null, 'outbox_take', { p_token: token }), [], 'chaque alerte une seule fois');
   await ok(gr1, 'set_notify', { p_on: false });
+
+  // Tableau de bord : à voter, puis messages non lus jusqu'à la lecture.
+  const todo = (await ok(bureau, 'create_document', { p_title: 'À voter', p_body: '?', p_delegations: [pl.id, gr.id], p_kind: 'vote' })).id;
+  assert.equal((await ok(gr1, 'dashboard')).documents.find((d) => d.id === todo).voted, false);
+  await ok(gr1, 'vote', { p_document: todo, p_choice: 'signe', p_reason: '' });
+  assert.equal((await ok(gr1, 'dashboard')).documents.find((d) => d.id === todo).voted, true);
+  await ok(chefPl, 'send_message', { p_other: gr.id, p_body: 'Bonjour' });
+  assert.equal((await ok(gr1, 'dashboard')).messages[0].count, 1);
+  await ok(gr1, 'mark_read', { p_other: pl.id });
+  assert.equal((await ok(gr1, 'dashboard')).messages.length, 0);
+  assert.equal((await ok(gr2, 'dashboard')).messages.length, 1, 'chacun a sa propre lecture');
 });
