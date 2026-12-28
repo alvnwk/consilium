@@ -73,6 +73,10 @@ create table if not exists public.asm_reads (
   user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
   other_id bigint not null references public.asm_delegations(id) on delete cascade, last_id bigint not null,
   primary key (user_id, other_id));
+-- Logs d'activité, lus par le Bureau disposant de tous les droits. Sans contenu de message ni vote individuel.
+create table if not exists public.asm_logs (
+  id bigint generated always as identity primary key, at timestamptz not null default now(),
+  user_id uuid, delegation text, action text not null, detail text);
 create table if not exists public.asm_outbox (
   id bigint generated always as identity primary key, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
   subject text not null, path text not null, at timestamptz not null default now(), sent_at timestamptz);
@@ -106,7 +110,7 @@ create table if not exists public.asm_resources (
   user_id uuid references public.asm_profiles(user_id) on delete set null, at timestamptz not null default now());
 
 do $$ declare t text; begin
-  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions','reads'] loop
+  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions','reads','logs'] loop
     execute format('alter table public.asm_%s enable row level security', t);
     execute format('revoke all on public.asm_%s from anon, authenticated', t);
   end loop;
@@ -867,6 +871,106 @@ drop trigger if exists asm_alliance_alert on public.asm_alliance_members;
 create trigger asm_alliance_alert after insert on public.asm_alliance_members for each row execute function public.asm_trg_alliance();
 drop trigger if exists asm_event_alert on public.asm_events;
 create trigger asm_event_alert after insert on public.asm_events for each row execute function public.asm_trg_event();
+
+-- Chaque fait marquant écrit une ligne. Les alliances cachées et les destinataires des messages n'y figurent pas.
+create or replace function public.asm_trg_log() returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  n jsonb := case when tg_op = 'DELETE' then '{}'::jsonb else to_jsonb(new) end;
+  o jsonb := case when tg_op = 'INSERT' then '{}'::jsonb else to_jsonb(old) end;
+  r jsonb := case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end;
+  t text := substr(tg_table_name, 5);
+  a text; d text; who uuid := auth.uid();
+  g bigint := coalesce((r->>'delegation_id')::bigint, (r->>'from_id')::bigint);
+begin
+  if t = 'documents' then
+    if tg_op = 'INSERT' then a := 'Texte ouvert'; elsif (n->>'closed')::boolean and not (o->>'closed')::boolean then a := 'Texte clos'; end if;
+    d := r->>'title';
+  elsif t = 'parties' then
+    if n->>'decision' is not null and o->>'decision' is null then
+      a := case n->>'decision' when 'signe' then 'Décision : pour' when 'refuse' then 'Décision : contre' else 'Décision : abstention' end;
+      select title into d from asm_documents where id = (r->>'document_id')::bigint;
+    end if;
+  elsif t = 'positions' then
+    if n->>'adopted_at' is not null and o->>'adopted_at' is null then
+      a := 'Position adoptée'; select title into d from asm_news where id = (r->>'news_id')::bigint;
+    end if;
+  elsif t = 'messages' then a := 'Message envoyé';
+  elsif t = 'news' then a := 'Dossier ouvert'; d := r->>'title';
+  elsif t = 'events' then a := 'Événement de crise'; d := r->>'title';
+  elsif t = 'debates' then a := 'Séance de débat ouverte'; d := r->>'title';
+  elsif t = 'speeches' then a := 'Intervention en débat'; select title into d from asm_debates where id = (r->>'debate_id')::bigint;
+  elsif t = 'resources' then
+    a := case when tg_op = 'DELETE' then 'Ressource retirée' else 'Ressource ajoutée' end;
+    if g is null then d := r->>'title'; end if;
+  elsif t = 'invites' then a := case when tg_op = 'DELETE' then 'Accès retiré' else 'Accès autorisé' end; d := r->>'email';
+  elsif t = 'profiles' then
+    d := r->>'name';
+    if tg_op = 'INSERT' then a := 'Compte inscrit';
+    elsif tg_op = 'DELETE' then a := 'Compte supprimé'; d := null;
+    elsif (n->'is_bureau', n->'permissions') is distinct from (o->'is_bureau', o->'permissions') then a := 'Droits du Bureau modifiés';
+    end if;
+  elsif t = 'delegations' then a := case when tg_op = 'DELETE' then 'Délégation supprimée' else 'Délégation créée' end; d := r->>'name'; g := null;
+  elsif t = 'alliance_members' then
+    if (n->>'shown')::boolean is distinct from (o->>'shown')::boolean then
+      a := case when (n->>'shown')::boolean then 'Alliance affichée' else 'Alliance masquée' end;
+      select name into d from asm_alliances where id = (r->>'alliance_id')::bigint;
+    end if;
+  end if;
+  if a is not null then
+    insert into asm_logs (user_id, delegation, action, detail) values (who, (select name from asm_delegations where id = g), a, d);
+    delete from asm_logs where at < now() - interval '1 year';
+  end if;
+  return null;
+end $$;
+drop trigger if exists asm_log_documents on public.asm_documents;
+create trigger asm_log_documents after insert or update on public.asm_documents for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_parties on public.asm_parties;
+create trigger asm_log_parties after update on public.asm_parties for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_positions on public.asm_positions;
+create trigger asm_log_positions after insert or update on public.asm_positions for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_messages on public.asm_messages;
+create trigger asm_log_messages after insert on public.asm_messages for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_news on public.asm_news;
+create trigger asm_log_news after insert on public.asm_news for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_events on public.asm_events;
+create trigger asm_log_events after insert on public.asm_events for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_debates on public.asm_debates;
+create trigger asm_log_debates after insert on public.asm_debates for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_speeches on public.asm_speeches;
+create trigger asm_log_speeches after insert on public.asm_speeches for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_resources on public.asm_resources;
+create trigger asm_log_resources after insert or delete on public.asm_resources for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_invites on public.asm_invites;
+create trigger asm_log_invites after insert or delete on public.asm_invites for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_profiles on public.asm_profiles;
+create trigger asm_log_profiles after insert or update or delete on public.asm_profiles for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_delegations on public.asm_delegations;
+create trigger asm_log_delegations after insert or delete on public.asm_delegations for each row execute function public.asm_trg_log();
+drop trigger if exists asm_log_alliance_members on public.asm_alliance_members;
+create trigger asm_log_alliance_members after update on public.asm_alliance_members for each row execute function public.asm_trg_log();
+
+create or replace function public.asm_stats()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  perform asm_who('president');
+  return jsonb_build_object(
+    'totals', jsonb_build_object(
+      'delegations', (select count(*) from asm_delegations), 'members', (select count(*) from asm_profiles),
+      'texts', (select count(*) from asm_documents), 'positions', (select count(*) from asm_positions where adopted_at is not null),
+      'messages', (select count(*) from asm_messages), 'speeches', (select count(*) from asm_speeches),
+      'resources', (select count(*) from asm_resources)),
+    'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name,
+        'members', (select count(*) from asm_profiles x where x.delegation_id = g.id),
+        'decisions', (select count(*) from asm_parties x where x.delegation_id = g.id and x.decision is not null),
+        'positions', (select count(*) from asm_positions x where x.delegation_id = g.id and x.adopted_at is not null),
+        'messages', (select count(*) from asm_messages x where x.from_id = g.id),
+        'speeches', (select count(*) from asm_speeches x where x.delegation_id = g.id)) order by g.name), '[]') from asm_delegations g),
+    'days', (select jsonb_agg(jsonb_build_object('day', s.day::date,
+        'count', (select count(*) from asm_logs l where l.at >= s.day and l.at < s.day + interval '1 day')) order by s.day)
+      from generate_series(date_trunc('day', now()) - interval '13 days', date_trunc('day', now()), interval '1 day') s(day)),
+    'logs', (select coalesce(jsonb_agg(jsonb_build_object('at', l.at, 'name', p.name, 'delegation', l.delegation, 'action', l.action, 'detail', l.detail) order by l.id desc), '[]')
+      from (select * from asm_logs order by id desc limit 300) l left join asm_profiles p on p.user_id = l.user_id));
+end $$;
 
 create or replace function public.asm_set_notify(p_on boolean)
 returns void language plpgsql security definer set search_path = public as $$

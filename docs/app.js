@@ -680,7 +680,7 @@ async function accessView() {
   ];
 }
 
-const VIEWS = { bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
+const VIEWS = { logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
 const PUBLIC = ['', 'actualite', 'carte', 'journal', 'aide', 'mentions', 'confidentialite'];
 let turn = 0;
 
@@ -697,7 +697,7 @@ function menu(section) {
   };
   nav.replaceChildren(...[['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')], ['journal', t('Journal')], ['aide', t('Mode d’emploi')]].map(link),
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
-  const pages = [can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')]].filter(Boolean);
+  const pages = [can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')], bureau && !me.user.permissions && ['logs', t('Logs et stats')]].filter(Boolean);
   band(subnav, subnavInner, pages.length > 0, t('Bureau'), pages);
   band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')],
     ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], seated && ['alliances', t('Alliances')], ['debats', t('Débats')]].filter(Boolean));

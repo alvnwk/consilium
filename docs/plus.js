@@ -151,6 +151,36 @@ async function dashboardView() {
   ];
 }
 
+// ---- Logs et statistiques (Bureau disposant de tous les droits) ----
+async function logsView() {
+  const heading = title(t('Logs et statistiques'), t('L’activité de la simulation, réservée au Bureau.'));
+  const data = await api('stats').catch(() => null);
+  if (!data) return [heading, empty(t('Cette page est réservée au Bureau disposant de tous les droits.'))];
+  const top = Math.max(1, ...data.days.map((d) => d.count));
+  const table = (heads, rows2) => h('div', { class: 'table-scroll' }, h('table', { class: 'data' },
+    h('thead', {}, h('tr', {}, heads.map((x) => h('th', {}, x)))), h('tbody', {}, rows2.map((r) => h('tr', {}, r.map((x) => h('td', {}, x)))))));
+  const names = { delegations: t('Délégations'), members: t('Membres inscrits'), texts: t('Textes et votes'), positions: t('Positions adoptées'), messages: t('Messages'), speeches: t('Interventions'), resources: t('Ressources') };
+  const day = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString(LANG, { day: 'numeric', month: 'short' });
+
+  return [
+    heading,
+    h('div', { class: 'figures' }, Object.entries(names).map(([key, label]) => h('div', { class: 'card' }, h('strong', {}, String(data.totals[key])), h('span', { class: 'meta' }, label)))),
+    h('section', { class: 'card' }, h('h2', {}, t('Activité des 14 derniers jours')), h('div', { class: 'bars' }, data.days.map((d) => {
+      const bar = h('span', { class: 'bar' });
+      bar.style.setProperty('height', `${Math.round((d.count / top) * 90)}px`);
+      return h('div', { title: `${day(d.day)} : ${d.count}` }, h('span', { class: 'meta' }, String(d.count)), bar, h('span', { class: 'meta' }, day(d.day)));
+    }))),
+    h('section', { class: 'card' }, h('h2', {}, t('Par délégation')), table(
+      [t('Délégation'), t('Membres'), t('Décisions'), t('Positions'), t('Messages'), t('Interventions')],
+      data.delegations.map((d) => [d.name, d.members, d.decisions, d.positions, d.messages, d.speeches].map(String)))),
+    h('section', { class: 'card' }, h('h2', {}, t('Logs d’activité')),
+      h('p', { class: 'meta' }, t('Les 300 derniers faits, conservés un an. Ni le contenu des messages, ni les votes individuels, ni les alliances cachées n’y figurent.')),
+      data.logs.length ? table([t('Date'), t('Membre'), t('Délégation'), t('Action'), t('Détail')],
+        data.logs.map((l) => [new Date(l.at).toLocaleString(LANG, { dateStyle: 'short', timeStyle: 'short' }), l.name || '—', l.delegation || '—', t(l.action), l.detail || '']))
+        : h('p', {}, t('Rien pour le moment.'))),
+  ];
+}
+
 // ---- Pages légales : même mise en page que les mentions d'escld.eu (titres, paragraphes, listes à puces) ----
 // Un texte est un paragraphe ; un tableau est une liste, dont chaque ligne est « [mot en gras, suite] ».
 const LEGAL = {
@@ -173,7 +203,7 @@ const LEGAL = {
         ['Membres connectés. ', 'Les documents, signatures, votes et débats.'], ['Votre délégation. ', 'Elle seule lit ses votes internes et ses notes ; les messages sont lus par les deux délégations concernées.'],
         ['Bureau et technique. ', 'Le Bureau gère les accès ; les administrateurs techniques de la base peuvent accéder aux données pour la maintenance.']]],
       ['Prestataires', 'GitHub (hébergement et envoi des alertes), Supabase (comptes et données), OVH (messagerie). Certains sont établis hors de l’Union européenne. Les données ne sont jamais vendues ni utilisées à des fins publicitaires.'],
-      ['Durée de conservation', 'Tant que votre compte existe. Vous pouvez le supprimer dans « Ma délégation » : les textes déjà publiés restent sans votre nom. Les alertes envoyées sont effacées après 30 jours.'],
+      ['Durée de conservation', 'Tant que votre compte existe. Vous pouvez le supprimer dans « Ma délégation » : les textes déjà publiés restent sans votre nom. Les alertes envoyées sont effacées après 30 jours, les logs d’activité (qui a fait quoi, lus par le Bureau) après un an.'],
       ['Vos droits', 'Vous disposez d’un droit d’accès, de rectification, d’effacement, d’opposition, de limitation et de portabilité. Pour l’exercer, écrivez à contact@escld.eu. Vous pouvez aussi introduire une réclamation auprès de la CNIL (cnil.fr).'],
       ['Cookies et mesure d’audience', 'Ce site n’utilise aucun cookie publicitaire ni outil de mesure d’audience. Le navigateur garde seulement votre session, la langue et le mode jour ou nuit.'],
     ]],
@@ -197,7 +227,7 @@ const LEGAL = {
         ['Signed-in members. ', 'Documents, signatures, votes and debates.'], ['Your delegation. ', 'It alone reads its internal votes and notes; messages are read by the two delegations concerned.'],
         ['Board and technical staff. ', 'The Board manages access; technical administrators of the database may access data for maintenance.']]],
       ['Providers', 'GitHub (hosting and sending of alerts), Supabase (accounts and data), OVH (email). Some are established outside the European Union. Data is never sold or used for advertising.'],
-      ['Retention', 'As long as your account exists. You can delete it under “My delegation”: texts already published remain without your name. Sent alerts are erased after 30 days.'],
+      ['Retention', 'As long as your account exists. You can delete it under “My delegation”: texts already published remain without your name. Sent alerts are erased after 30 days, the activity log (who did what, read by the Board) after one year.'],
       ['Your rights', 'You have rights of access, rectification, erasure, objection, restriction and portability. To exercise them, write to contact@escld.eu. You may also lodge a complaint with the CNIL (cnil.fr).'],
       ['Cookies and analytics', 'This site uses no advertising cookies and no analytics. The browser only keeps your session, language and day or night mode.'],
     ]],

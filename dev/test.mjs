@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -263,4 +263,12 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   await ok(gr1, 'mark_read', { p_other: pl.id });
   assert.equal((await ok(gr1, 'dashboard')).messages.length, 0);
   assert.equal((await ok(gr2, 'dashboard')).messages.length, 1, 'chacun a sa propre lecture');
+
+  // Journaux et statistiques : Bureau à tous les droits seulement, sans contenu de message.
+  const stats = await ok(bureau, 'stats');
+  assert.equal(stats.days.length, 14);
+  assert.ok(stats.logs.some((l) => l.action === 'Message envoyé' && l.delegation && !l.detail));
+  assert.ok(stats.logs.some((l) => l.action === 'Texte ouvert' && l.detail === 'À voter'));
+  assert.ok(!JSON.stringify(stats.logs).includes('Bonjour'));
+  await assert.rejects(ok(gr1, 'stats'));
 });

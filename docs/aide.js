@@ -35,6 +35,7 @@ LEGAL.fr.aide = ['Mode d’emploi', [
     ['Accès des membres. ', 'Autoriser ou retirer une adresse ; personnaliser un membre (emoji, siège, intitulé, couleur).'],
     ['Participer. ', '« Ma place dans la simulation » permet de siéger dans une délégation ; les notes des autres délégations sont alors masquées.'],
     ['Droits. ', 'Nommer un membre inscrit au Bureau et choisir ses droits.'],
+    ['Logs et statistiques. ', 'Pour le Bureau disposant de tous les droits : chiffres par délégation, activité des 14 derniers jours et logs des actions, sans contenu de message ni vote individuel.'],
     ['Animer. ', 'Ouvrir et clore les dossiers, crises, documents, votes et débats ; fixer les dates limites ; publier des ressources.']]],
 ]];
 LEGAL.en.aide = ['How it works', [
@@ -72,5 +73,6 @@ LEGAL.en.aide = ['How it works', [
     ['Member access. ', 'Allow or remove an address; customise a member (emoji, seat, title, colour).'],
     ['Taking part. ', '“My seat in the simulation” lets you sit in a delegation; other delegations’ notes are then hidden.'],
     ['Rights. ', 'Appoint a registered member to the Board and choose their rights.'],
+    ['Logs and statistics. ', 'For the Board with full rights: figures per delegation, activity over the last 14 days and a log of actions, without message contents or individual votes.'],
     ['Running it. ', 'Open and close files, crises, documents, votes and debates; set deadlines; publish resources.']]],
 ]];

@@ -113,6 +113,7 @@ async function api(path, body) {
       return r('leave_alliance', { p_alliance: n });
     case 'motions': return id ? r('drop_motion', { p_motion: n }) : r('motions_list');
     case 'dashboard': return r('dashboard');
+    case 'stats': return r('stats');
     case 'read': return r('mark_read', { p_other: n });
     case 'notify': return r('set_notify', { p_on: body.on });
     case 'admin': {
