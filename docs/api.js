@@ -127,6 +127,9 @@ async function api(path, body) {
       return r('choose', { p_dilemma: n, p_option: body.option });
     case 'intel': return body ? r('spy', { p_target: body.target }) : r('intel_list');
     case 'export': return r('export');
+    case 'sanction-requests':
+      if (!id) return body ? r('request_sanction', { p_target: Number(body.target), p_type: body.type, p_days: Number(body.days), p_reason: body.reason }) : r('sanction_requests_list');
+      return r('decide_sanction', { p_request: n, p_accept: body.accept, p_days: Number(body.days), p_ruling: body.ruling });
     case 'sanctions': return id ? r('lift_sanction', { p_document: n }) : r('create_sanction', { p_target: Number(body.target), p_type: body.type, p_days: Number(body.days), p_reason: body.reason, p_deadline: body.deadline });
     case 'cases':
       if (!id) return body ? r('report_violation', { p_treaty: body.treaty, p_accused: body.accused, p_facts: body.facts }) : r('cases_list');

@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons', 'asm_cases', 'asm_adjustments', 'asm_push_subs', 'asm_team_messages', 'asm_dilemmas', 'asm_choices', 'asm_intel']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons', 'asm_cases', 'asm_adjustments', 'asm_push_subs', 'asm_team_messages', 'asm_dilemmas', 'asm_choices', 'asm_intel', 'asm_sanction_requests']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -378,4 +378,20 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   }
   assert.equal((await ok(chefPl, 'intel_list')).left, 0);
   await assert.rejects(ok(chefPl, 'spy', { p_target: gr.id }));
+
+  // Demande de sanction : deux voix, puis le Bureau seul décide.
+  const ask = { p_target: gr.id, p_type: 'embargo', p_days: 10, p_reason: 'Traité violé.' };
+  assert.equal((await ok(chefPl, 'request_sanction', ask)).pending, true);
+  assert.equal((await ok(bureau, 'sanction_requests_list')).length, 0);
+  await ok(pl2, 'request_sanction', ask);
+  const [request] = await ok(bureau, 'sanction_requests_list');
+  assert.equal((await ok(gr1, 'sanction_requests_list')).length, 0);
+  const verdict = { p_request: request.id, p_accept: true, p_days: 7, p_ruling: 'Fondé.' };
+  await assert.rejects(ok(chefPl, 'decide_sanction', verdict));
+  await ok(bureau, 'decide_sanction', verdict);
+  await assert.rejects(ok(bureau, 'decide_sanction', verdict));
+  const mine = async () => (await ok(bureau, 'public_sanctions')).filter((x) => x.documentId === -request.id);
+  assert.equal((await mine()).length, 1);
+  await ok(bureau, 'lift_sanction', { p_document: -request.id });
+  assert.equal((await mine()).length, 0);
 });

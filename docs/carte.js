@@ -149,7 +149,7 @@ async function mapView() {
           draw();
         } catch (error) { toast(error.message); }
       });
-      concerned = field(t('Pays concerné'), where);
+      concerned = field([t('Pays concerné'), ' ', reserved()], where);
     }
 
     const zoom = (key, label) => h('button', { type: 'button', class: mapState.zoom === key ? '' : 'ghost', 'aria-pressed': String(mapState.zoom === key), onclick: () => update({ zoom: key }) }, label);

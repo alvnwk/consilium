@@ -4,8 +4,8 @@
 const SANCTIONS = { embargo: t('Embargo'), suspension: t('Suspension du droit de vote') };
 function sanctionList(sanctions) {
   return sanctions.length > 0 && h('div', { class: 'card crisis' }, h('span', { class: 'crisis-label' }, t('Sanctions en cours')), h('ul', { class: 'votes' }, sanctions.map((s) => h('li', {},
-    h('a', { href: `#/votes/${s.documentId}` }, `${flag(delegationById(s.delegationId))} ${s.name} : ${SANCTIONS[s.type]}`), ` · ${t('jusqu’au {d}', { d: new Date(s.until).toLocaleDateString(LANG) })}`,
-    can('votes') && action(t('Lever'), async () => { if (confirm(t('Lever cette sanction ?'))) { await api(`sanctions/${s.documentId}`, {}); await render(); } }, 'link')))));
+    h('a', { href: s.documentId > 0 ? `#/votes/${s.documentId}` : '#/sanctions' }, `${flag(delegationById(s.delegationId))} ${s.name} : ${SANCTIONS[s.type]}`), ` · ${t('jusqu’au {d}', { d: new Date(s.until).toLocaleDateString(LANG) })}`,
+    can('votes') && bureauAction(t('Lever'), async () => { if (confirm(t('Lever cette sanction ?'))) { await api(`sanctions/${s.documentId}`, {}); await render(); } }, 'link')))));
 }
 
 function sanctionForm() {
@@ -21,6 +21,59 @@ function sanctionForm() {
       const { id } = await api('sanctions', { ...Object.fromEntries(data), deadline: instant(data.get('deadline')) });
       location.hash = `#/votes/${id}`;
     }), { type: Object.keys(SANCTIONS)[0], days: 14, reason: t('Non-respect répété d’un traité en vigueur malgré les demandes des autres Parties.') }));
+}
+
+// Les délégations demandent, le Bureau décide.
+const REQUEST_STATUS = { attente: t('En attente du Bureau'), acceptee: t('Sanction prononcée'), refusee: t('Demande rejetée') };
+
+function requestForm() {
+  const others = me.delegations.filter((d) => d.id !== me.user.delegationId);
+  return others.length > 0 && h('details', { class: 'card' }, h('summary', {}, t('Demander une sanction')),
+    h('p', { class: 'meta' }, t('Deux membres de votre délégation doivent être d’accord. La demande arrive au Bureau, qui décide.')),
+    withExample(form(t('Envoyer au Bureau'), [
+      field(t('Délégation visée'), select('target', others.map((d) => [d.id, d.name]))),
+      field(t('Sanction'), select('type', Object.entries(SANCTIONS))),
+      field(t('Durée demandée en jours'), input('days', { type: 'number', required: true, min: 1, max: 365, value: 14 })),
+      field(t('Motif'), area('reason', { required: true, maxlength: 4000 })),
+    ], async (data) => { await decide('sanction-requests', Object.fromEntries(data)); await render(); }),
+    { type: Object.keys(SANCTIONS)[0], days: 14, reason: t('Non-respect répété d’un traité en vigueur malgré les demandes des autres Parties.') }));
+}
+
+function requestDecision(q) {
+  const days = input('days', { type: 'number', required: true, min: 1, max: 365, value: q.days });
+  return form(t('Rendre la décision'), [
+    h('p', {}, reserved()),
+    field(t('Décision'), select('accept', [['1', t('Prononcer la sanction')], ['0', t('Rejeter la demande')]])),
+    field(t('Durée en jours'), days),
+    field(t('Motifs'), area('ruling', { required: true, maxlength: 4000 })),
+  ], async (data) => {
+    if (!confirm(t('Rendre cette décision ? Elle est définitive.'))) return;
+    await api(`sanction-requests/${q.id}`, { accept: data.get('accept') === '1', days: data.get('days'), ruling: data.get('ruling').trim() });
+    await render();
+  });
+}
+
+async function sanctionsView() {
+  const heading = title(t('Sanctions'), t('Les délégations demandent, le Bureau décide.'));
+  const requests = await api('sanction-requests').catch(() => null);
+  if (!requests) return [heading, empty(t('Les demandes de sanction ne sont pas encore disponibles.'))];
+  const seat = me.user.delegationId;
+  const motions = seat ? (await api('motions')).filter((x) => x.action === 'sanction-request') : [];
+  const delegationName = (id) => me.delegations.find((d) => d.id === id)?.name || '';
+  return [
+    heading,
+    motionList(motions, ({ payload }) => t('demander : {s} contre {d}', { s: SANCTIONS[payload.type], d: delegationName(payload.target) })),
+    sanctionList(await publicData('public_sanctions')),
+    seat && requestForm(),
+    h('h2', {}, can('votes') ? t('Demandes reçues') : t('Vos demandes')),
+    requests.length ? requests.map((q) => h('article', { class: 'card' },
+      h('div', { class: 'row' }, h('h3', {}, `${SANCTIONS[q.type]} : ${q.target}`), h('span', { class: 'tag' }, REQUEST_STATUS[q.status])),
+      h('p', { class: 'meta' }, t('Demandée par {d}', { d: q.applicant }), ` · ${t('{n} jour(s)', { n: q.days })} · ${when(q.at)}`),
+      h('p', { class: 'text' }, q.reason),
+      q.ruling && h('div', {}, h('h4', {}, t('Décision du Bureau')), h('p', { class: 'text' }, q.ruling)),
+      q.status === 'attente' && can('votes') && seat !== q.applicantId && seat !== q.targetId && requestDecision(q)))
+      : empty(t('Aucune demande de sanction.')),
+  ];
 }
 
 // ---- Cour de justice ----
@@ -63,6 +116,7 @@ async function courtView() {
         c.status === 'saisie' && seat === c.accusedId && !c.defence && form(t('Déposer la défense'), [field(t('Défense'), defence)],
           async () => { await decide(`cases/${c.id}/defend`, { text: defence.value.trim() }); await render(); }),
         c.status === 'saisie' && can('votes') && seat !== c.accusedId && seat !== c.plaintiffId && form(t('Rendre la décision'), [
+          h('p', {}, reserved()),
           field(t('Décision'), select('violation', [['1', t('Violation constatée')], ['0', t('Plainte rejetée')]])), field(t('Motifs'), ruling),
         ], async (data) => {
           if (!confirm(t('Rendre cette décision ? Elle est définitive.'))) return;
@@ -87,7 +141,7 @@ function dilemmaForm() {
   ], async (data) => {
     const options = [1, 2, 3].map((i) => ({ label: data.get(`label${i}`).trim(), economie: Number(data.get(`economie${i}`)), reputation: Number(data.get(`reputation${i}`)), stabilite: Number(data.get(`stabilite${i}`)) }));
     await api('dilemmas', { title: data.get('title'), body: data.get('body'), options, deadline: instant(data.get('deadline')) });
-    await render();
+    location.hash = '#/crises';
     toast(t('Crise lancée.'));
   }), { title: t('Afflux de réfugiés aux frontières'), body: t('Des milliers de personnes fuyant un conflit voisin se présentent à vos frontières. Que décide votre délégation ?'), label1: t('Les accueillir et financer des centres'), economie1: -10, reputation1: 10, label2: t('Fermer la frontière'), reputation2: -10, stabilite2: 5, label3: t('Demander une répartition entre délégations'), economie3: -5, reputation3: 5, stabilite3: -5 }));
 }
@@ -102,7 +156,6 @@ async function crisesView() {
   return [
     heading,
     motionList(motions, ({ payload }) => t('choisir « {n} »', { n: label(payload) })),
-    can('dossiers') && dilemmaForm(),
     list.length ? list.map((d) => h('article', { class: 'card crisis' },
       h('div', { class: 'row' }, h('span', { class: 'crisis-label' }, d.closed ? t('Crise close') : t('À vous de choisir')), countdown(d)),
       h('h3', {}, d.title), h('p', { class: 'text' }, d.body),
@@ -112,7 +165,7 @@ async function crisesView() {
         d.closed && h('div', { class: 'meta' }, d.choices.filter((c) => c.option === i).map((c) => `${flag(delegationById(c.delegationId))} ${c.name}`).join(', ')),
         !d.closed && seat && d.mine == null && action(t('Choisir cette réponse'), async () => { await decide(`dilemmas/${d.id}/choose`, { option: i }); await render(); }, 'ghost')))),
       !d.closed && h('p', { class: 'meta' }, t('Le choix demande deux membres sur trois et il est définitif. Les effets sont révélés à la clôture.')),
-      !d.closed && can('dossiers') && action(t('Clore la crise'), async () => { if (confirm(t('Clore cette crise et révéler les effets ?'))) { await api(`dilemmas/${d.id}/close`, {}); await render(); } }, 'link')))
+      !d.closed && can('dossiers') && bureauAction(t('Clore la crise'), async () => { if (confirm(t('Clore cette crise et révéler les effets ?'))) { await api(`dilemmas/${d.id}/close`, {}); await render(); } }, 'link')))
       : empty(t('Aucune crise à choix pour le moment.')),
   ];
 }
@@ -145,6 +198,15 @@ async function intelView() {
 }
 
 // ---- Indicateurs ----
+function adjustForm(delegations) {
+  return h('details', { class: 'card' }, h('summary', {}, t('Ajuster un indicateur')), withExample(form(t('Appliquer'), [
+      field(t('Délégation'), select('delegationId', delegations.map((d) => [d.id, d.name]))),
+      field(t('Indicateur'), select('indicator', Object.entries(INDICATORS))),
+      field(t('Variation (de -50 à +50)'), input('delta', { type: 'number', required: true, min: -50, max: 50 })),
+      field(t('Raison (publique)'), input('reason', { required: true, maxlength: 300 })),
+    ], async (d) => { await api('adjustments', Object.fromEntries(d)); location.hash = '#/indicateurs'; toast(t('Indicateur ajusté.')); }), { indicator: Object.keys(INDICATORS)[0], delta: 5, reason: t('Aide humanitaire saluée par l’Assemblée.') }));
+}
+
 const INDICATORS = { economie: t('Économie'), reputation: t('Réputation'), stabilite: t('Stabilité') };
 async function indicatorsView() {
   const heading = title(t('Indicateurs'), t('L’économie, la réputation et la stabilité de chaque pays évoluent selon les décisions.'));
@@ -158,12 +220,6 @@ async function indicatorsView() {
   return [
     heading,
     sanctionList(await publicData('public_sanctions')),
-    can('dossiers') && data.delegations.length > 0 && h('details', { class: 'card' }, h('summary', {}, t('Ajuster un indicateur')), withExample(form(t('Appliquer'), [
-      field(t('Délégation'), select('delegationId', data.delegations.map((d) => [d.id, d.name]))),
-      field(t('Indicateur'), select('indicator', Object.entries(INDICATORS))),
-      field(t('Variation (de -50 à +50)'), input('delta', { type: 'number', required: true, min: -50, max: 50 })),
-      field(t('Raison (publique)'), input('reason', { required: true, maxlength: 300 })),
-    ], async (d) => { await api('adjustments', Object.fromEntries(d)); await render(); toast(t('Indicateur ajusté.')); }), { indicator: Object.keys(INDICATORS)[0], delta: 5, reason: t('Aide humanitaire saluée par l’Assemblée.') })),
     data.delegations.length ? h('div', { class: 'board' }, data.delegations.map((d) => h('section', { class: 'card' },
       h('h2', {}, `${flag(d)} ${d.name}`), Object.entries(INDICATORS).map(([key, label]) => gauge(d[key], label)))))
       : empty(t('Aucune délégation.')),

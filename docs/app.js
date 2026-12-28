@@ -99,6 +99,20 @@ function form(button, fields, submit) {
 
 const action = (label, run, cls = '') => h('button', { type: 'button', class: cls, onclick: async () => { try { await run(); } catch (error) { toast(error.message); } } }, label);
 
+// Ce que seul le Bureau peut faire est signalé sur le bouton, et annoncé aux autres en tête de page.
+const reserved = () => h('span', { class: 'tag reserved' }, t('Réservé au Bureau'));
+const bureauAction = (...args) => h('span', { class: 'bureau-action' }, action(...args), reserved());
+const BUREAU_NOTES = {
+  actualite: t('Seul le Bureau ouvre les dossiers et déclenche les événements de crise. Votre délégation y réagit.'),
+  documents: t('Seul le Bureau soumet un document à signer et clôt la signature.'),
+  votes: t('Seul le Bureau ouvre et clôt les votes. Pour demander une sanction, passez par la page Sanctions.'),
+  debats: t('Seul le Bureau ouvre et clôt les débats. Votre délégation y prend la parole.'),
+  crises: t('Seul le Bureau lance et clôt les crises. Votre délégation choisit sa réponse.'),
+  indicateurs: t('Seul le Bureau peut ajuster un indicateur à la main.'),
+  sanctions: t('Seul le Bureau prononce ou lève une sanction. Votre délégation peut en demander une.'),
+  cour: t('Seul le Bureau rend les décisions de la Cour. Votre délégation la saisit depuis la page d’un traité en vigueur.'),
+};
+
 // Un exemple à lire, et à reprendre d'un clic, au-dessus de chaque formulaire qui lance quelque chose.
 function withExample(node, values) {
   const lines = Object.entries(values).map(([name, value]) => {
@@ -281,23 +295,17 @@ async function newsView() {
   return [
     title(t('Actualité'), t('Les dossiers ouverts aux délégations et le fil de l’actualité internationale.')),
     h('div', { class: 'columns' },
-      h('section', {}, eventList(events), can('dossiers') && await eventForm(), h('h2', {}, t('À l’ordre du jour')),
-        bureau && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un dossier')), withExample(form(t('Ouvrir'), [
-          field(t('Titre'), input('title', { required: true, maxlength: 200 })),
-          field(t('Résumé'), area('summary', { required: true, maxlength: 2000 })),
-          field(t('Lien vers la source (facultatif)'), input('url', { type: 'url' })),
-          field(t('Source'), input('source', { maxlength: 80 })),
-        ], (data) => openDossier(Object.fromEntries(data))), { title: t('Sécurité de la navigation en mer Rouge'), summary: t('Des navires marchands sont pris pour cible. Les délégations sont invitées à prendre position sur la protection des routes maritimes.') })),
+      h('section', {}, eventList(events), h('h2', {}, t('À l’ordre du jour')),
         dossiers.length ? dossiers.map((n) => h('article', { class: 'card dossier' },
           h('div', { class: 'row' }, h('span', { class: 'meta' }, when(n.at)), h('span', { class: 'tag' }, n.closed ? t('Clos') : t('Ouvert'))),
           h('h3', {}, n.title), h('p', { class: 'text' }, n.summary),
           n.url && h('p', {}, h('a', { href: n.url, target: '_blank', rel: 'noopener noreferrer' }, `${t('Lire la source')}${n.source ? ` : ${n.source}` : ''} ↗`)),
           n.positions.map((p) => h('blockquote', { class: `position ${p.stance}` }, h('strong', {}, `${delegationByName(p.delegation) ? `${flag(delegationByName(p.delegation))} ` : ''}${p.delegation} · ${POSITIONS[p.stance]}`), h('p', { class: 'text' }, p.body))),
           positionPanel(n),
-          bureau && !n.closed && action(t('Clore le dossier'), async () => { if (confirm(t('Clore ce dossier ?'))) { await api(`news/${n.id}/close`, {}); await render(); } }, 'link'),
+          bureau && !n.closed && bureauAction(t('Clore le dossier'), async () => { if (confirm(t('Clore ce dossier ?'))) { await api(`news/${n.id}/close`, {}); await render(); } }, 'link'),
         )) : empty(t('Aucun dossier ouvert pour le moment.')),
         h('p', { class: 'meta' }, t('Positions prises dans le cadre d’une simulation étudiante : elles n’engagent aucun État.'))),
-      h('aside', {}, h('h2', {}, t('Le fil')),
+      h('aside', {}, h('h2', {}, t('Le fil'), bureau && reserved()),
         wire.items.length ? wire.items.map((item) => h('article', { class: 'wire' },
           h('div', { class: 'meta' }, when(item.at)),
           h('a', { href: item.url, target: '_blank', rel: 'noopener noreferrer' }, item.title),
@@ -325,24 +333,7 @@ async function homeView() {
       r.canDelete && action(t('Retirer'), async () => { if (confirm(t('Retirer « {t} » ?', { t: r.title }))) { await api(`resources/${r.id}/delete`, {}); await render(); } }, 'link')),
   ));
 
-  const add = withExample(form(t('Ajouter'), [
-    field(t('Titre'), input('title', { required: true, maxlength: 160 })),
-    field(t('Description'), area('body')),
-    field(t('Lien (facultatif)'), input('url', { type: 'url', placeholder: 'https://' })),
-    field(t('Fichier (facultatif, 2 Mo au plus)'), input('file', { type: 'file' })),
-    can('ressources') && field(t('Destinataire'), select('delegationId', [['', t('Toutes les délégations')], ...me.delegations.map((d) => [d.id, d.name])])),
-  ].filter(Boolean), async (data) => {
-    const body = Object.fromEntries(data);
-    const file = data.get('file');
-    delete body.file;
-    if (file?.size) {
-      if (file.size > 2 * 1024 * 1024) throw new Error(t('Le fichier doit peser au plus 2 Mo.'));
-      const url = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(file); });
-      body.file = { name: file.name, data: url.slice(url.indexOf(',') + 1) };
-    }
-    await api('resources', body);
-    await render();
-  }), { title: t('Note de position sur le climat'), body: t('Nos trois priorités, nos lignes rouges et les délégations à approcher avant le vote.') });
+  const add = resourceForm();
 
   return [
     title(delegation ? `${flag(delegation)} ${t('Délégation : {d}', { d: delegation.name })}` : t('Bureau du Consilium'), `${me.user.name}, ${styleOf(me.user.role, delegation)?.title || ROLES[me.user.role]}`),
@@ -410,24 +401,12 @@ async function documentsView(id, kind = 'signature') {
   const tally = (d) => (vote ? t('{a} pour, {b} contre, {x} abstention(s), {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), x: count(d, 'abstention'), c: count(d, 'attente') })
     : t('{a} signé(s), {b} refus, {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), c: count(d, 'attente') }));
   const tallyVote = (d) => t('{a} pour, {b} contre, {x} abstention(s), {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), x: count(d, 'abstention'), c: count(d, 'attente') });
-  const newDoc = can('votes') && (me.delegations.length ? h('details', { class: 'card' }, h('summary', {}, vote ? t('Ouvrir un vote') : t('Nouveau document à signer')), withExample(form(vote ? t('Ouvrir le vote') : t('Soumettre aux délégations'), [
-    field(t('Titre'), input('title', { required: true, maxlength: 160 })),
-    field(vote ? t('Question soumise au vote') : t('Texte'), area('body', { required: true, rows: vote ? 4 : 10 })),
-    h('fieldset', {}, h('legend', {}, t('Délégations concernées')), me.delegations.map((d) => h('label', { class: 'check' }, input('d', { type: 'checkbox', value: d.id, checked: true }), `${flag(d)} ${d.name}`))),
-    vote && field(t('Règle d’adoption'), select('rule', Object.entries(RULES), 'simple')),
-    vote && h('fieldset', {}, h('legend', {}, t('Droit de veto (facultatif)')), me.delegations.map((d) => h('label', { class: 'check' }, input('veto', { type: 'checkbox', value: d.id }), `${flag(d)} ${d.name}`))),
-    deadlineInput(),
-  ].filter(Boolean), async (data) => {
-    const { id: created } = await api('documents', { title: data.get('title'), body: data.get('body'), delegationIds: data.getAll('d'), kind, deadline: instant(data.get('deadline')), rule: data.get('rule'), veto: data.getAll('veto') });
-    location.hash = `#/${page}/${created}`;
-  }), { title: vote ? t('Résolution sur l’accès à l’eau potable') : t('Déclaration commune pour la paix'), body: vote ? t('L’Assemblée reconnaît l’accès à l’eau potable comme une priorité et invite chaque délégation à y consacrer un effort annuel. Adoptez-vous cette résolution ?') : t('Les délégations signataires s’engagent à régler leurs différends par la négociation et à renoncer à toute menace ou emploi de la force entre elles.') })) : h('p', { class: 'notice' }, h('a', { href: '#/delegations' }, t('Créez d’abord une délégation.'))));
+
 
   if (!id) {
     return [
       vote ? title(t('Votes'), t('Les questions que la présidence met aux voix.')) : title(t('Documents'), t('Résolutions, traités et déclarations soumis à la signature.')),
-      newDoc,
       vote && sanctionList(await publicData('public_sanctions')),
-      vote && can('votes') && sanctionForm(),
       documents.length ? documents.map((d) => h('a', { class: 'card item', href: `#/${page}/${d.id}` }, h('h3', {}, d.title),
         h('div', { class: 'row meta' }, d.kind === 'amendement' ? tallyVote(d) : tally(d), d.outcome != null ? h('span', { class: 'tag' }, d.outcome ? t('Adopté') : t('Rejeté')) : d.closed ? h('span', { class: 'tag' }, d.kind === 'amendement' ? (d.adopted ? t('Adopté') : t('Rejeté')) : t('Clos')) : countdown(d))))
         : empty(vote ? t('Aucun vote pour le moment.') : t('Aucun document pour le moment.')),
@@ -501,7 +480,7 @@ async function ballotView(doc, all, kind) {
         h('ul', { class: 'legend' }, states.map((s) => h('li', {}, h('span', { class: `dot ${s}` }), `${labels[s]} : ${count(doc, s)}`))),
         h('ul', { class: 'votes' }, doc.parties.map((p) => h('li', {}, h('span', { class: `dot ${p.decision || 'attente'}` }), `${flag(delegationById(p.delegationId))} `, h('strong', {}, p.delegation), ` ${labels[p.decision || 'attente']}`,
           p.at && h('div', { class: 'meta' }, when(p.at)), p.reason && h('div', { class: 'text' }, p.reason)))),
-        can('votes') && !doc.closed && action(close, async () => { if (confirm(vote ? t('Clore ce vote ?') : t('Clore la signature de ce document ?'))) { await api(`documents/${doc.id}/close`, {}); await render(); } }, 'ghost'),
+        can('votes') && !doc.closed && bureauAction(close, async () => { if (confirm(vote ? t('Clore ce vote ?') : t('Clore la signature de ce document ?'))) { await api(`documents/${doc.id}/close`, {}); await render(); } }, 'ghost'),
       )),
     ),
   ];
@@ -564,10 +543,6 @@ async function debatesView(id) {
     const debates = await api('debates');
     return [
       title(t('Débats'), t('Les séances ouvertes par la présidence.')),
-      can('debats') && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un débat')), withExample(form(t('Ouvrir la séance'), [
-        field(t('Sujet'), input('title', { required: true, maxlength: 160 })),
-        field(t('Présentation'), area('body', { required: true })),
-      ], async (data) => { const r = await api('debates', Object.fromEntries(data)); location.hash = `#/debats/${r.id}`; }), { title: t('Faut-il encadrer l’intelligence artificielle militaire ?'), body: t('Chaque délégation expose sa position puis répond aux autres. La séance porte sur les armes autonomes et le contrôle humain.') })),
       debates.length ? debates.map((d) => h('a', { class: 'card item', href: `#/debats/${d.id}` }, h('h3', {}, d.title),
         h('div', { class: 'row meta' }, t('{n} intervention(s)', { n: d.count }), h('span', { class: 'tag' }, d.closed ? t('Clos') : t('En séance'))))) : empty(t('Aucun débat pour le moment.')),
     ];
@@ -591,7 +566,7 @@ async function debatesView(id) {
       node.querySelector('textarea').value = '';
       await refresh();
     })),
-    can('debats') && !debate.closed && action(t('Clore le débat'), async () => { if (confirm(t('Clore ce débat ?'))) { await api(`debates/${id}/close`, {}); await render(); } }, 'ghost'),
+    can('debats') && !debate.closed && bureauAction(t('Clore le débat'), async () => { if (confirm(t('Clore ce débat ?'))) { await api(`debates/${id}/close`, {}); await render(); } }, 'ghost'),
   ];
 }
 
@@ -714,7 +689,74 @@ async function accessView() {
   ];
 }
 
-const VIEWS = { crises: crisesView, renseignement: intelView, cour: courtView, indicateurs: indicatorsView, pays: countriesView, application: appView, traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
+function resourceForm() {
+  return withExample(form(t('Ajouter'), [
+    field(t('Titre'), input('title', { required: true, maxlength: 160 })),
+    field(t('Description'), area('body')),
+    field(t('Lien (facultatif)'), input('url', { type: 'url', placeholder: 'https://' })),
+    field(t('Fichier (facultatif, 2 Mo au plus)'), input('file', { type: 'file' })),
+    can('ressources') && field([t('Destinataire'), ' ', reserved()], select('delegationId', [['', t('Toutes les délégations')], ...me.delegations.map((d) => [d.id, d.name])])),
+  ].filter(Boolean), async (data) => {
+    const body = Object.fromEntries(data);
+    const file = data.get('file');
+    delete body.file;
+    if (file?.size) {
+      if (file.size > 2 * 1024 * 1024) throw new Error(t('Le fichier doit peser au plus 2 Mo.'));
+      const url = await new Promise((resolve) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.readAsDataURL(file); });
+      body.file = { name: file.name, data: url.slice(url.indexOf(',') + 1) };
+    }
+    await api('resources', body);
+    if (location.hash === '#/rediger') location.hash = '#/delegation'; else await render();
+  }), { title: t('Note de position sur le climat'), body: t('Nos trois priorités, nos lignes rouges et les délégations à approcher avant le vote.') });
+}
+
+function documentForm(kind) {
+  const vote = kind === 'vote';
+  return me.delegations.length ? h('details', { class: 'card' }, h('summary', {}, vote ? t('Ouvrir un vote') : t('Nouveau document à signer')), withExample(form(vote ? t('Ouvrir le vote') : t('Soumettre aux délégations'), [
+    field(t('Titre'), input('title', { required: true, maxlength: 160 })),
+    field(vote ? t('Question soumise au vote') : t('Texte'), area('body', { required: true, rows: vote ? 4 : 10 })),
+    h('fieldset', {}, h('legend', {}, t('Délégations concernées')), me.delegations.map((d) => h('label', { class: 'check' }, input('d', { type: 'checkbox', value: d.id, checked: true }), `${flag(d)} ${d.name}`))),
+    vote && field(t('Règle d’adoption'), select('rule', Object.entries(RULES), 'simple')),
+    vote && h('fieldset', {}, h('legend', {}, t('Droit de veto (facultatif)')), me.delegations.map((d) => h('label', { class: 'check' }, input('veto', { type: 'checkbox', value: d.id }), `${flag(d)} ${d.name}`))),
+    deadlineInput(),
+  ].filter(Boolean), async (data) => {
+    const { id: created } = await api('documents', { title: data.get('title'), body: data.get('body'), delegationIds: data.getAll('d'), kind, deadline: instant(data.get('deadline')), rule: data.get('rule'), veto: data.getAll('veto') });
+    location.hash = `#/${pageOf(kind)}/${created}`;
+  }), { title: vote ? t('Résolution sur l’accès à l’eau potable') : t('Déclaration commune pour la paix'), body: vote ? t('L’Assemblée reconnaît l’accès à l’eau potable comme une priorité et invite chaque délégation à y consacrer un effort annuel. Adoptez-vous cette résolution ?') : t('Les délégations signataires s’engagent à régler leurs différends par la négociation et à renoncer à toute menace ou emploi de la force entre elles.') })) : h('p', { class: 'notice' }, h('a', { href: '#/delegations' }, t('Créez d’abord une délégation.')));
+}
+
+function debateForm() {
+  return h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un débat')), withExample(form(t('Ouvrir la séance'), [
+        field(t('Sujet'), input('title', { required: true, maxlength: 160 })),
+        field(t('Présentation'), area('body', { required: true })),
+      ], async (data) => { const r = await api('debates', Object.fromEntries(data)); location.hash = `#/debats/${r.id}`; }), { title: t('Faut-il encadrer l’intelligence artificielle militaire ?'), body: t('Chaque délégation expose sa position puis répond aux autres. La séance porte sur les armes autonomes et le contrôle humain.') }));
+}
+
+function dossierForm() {
+  return h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un dossier')), withExample(form(t('Ouvrir'), [
+          field(t('Titre'), input('title', { required: true, maxlength: 200 })),
+          field(t('Résumé'), area('summary', { required: true, maxlength: 2000 })),
+          field(t('Lien vers la source (facultatif)'), input('url', { type: 'url' })),
+          field(t('Source'), input('source', { maxlength: 80 })),
+        ], async (data) => { await api('news', Object.fromEntries(data)); location.hash = '#/actualite'; toast(t('Dossier ouvert.')); }), { title: t('Sécurité de la navigation en mer Rouge'), summary: t('Des navires marchands sont pris pour cible. Les délégations sont invitées à prendre position sur la protection des routes maritimes.') }));
+}
+
+// ---- Rédiger : tout ce que le Bureau peut créer, au même endroit ----
+async function writeView() {
+  const heading = title(t('Rédiger'), t('Réservé au Bureau. Chaque création apparaît ensuite sur sa page.'));
+  if (!isBureau()) return [heading, h('p', { class: 'notice' }, t('Cette page est réservée au Bureau.'))];
+  const part = (name, forms) => forms.some(Boolean) && h('section', {}, h('h2', {}, name), forms);
+  const indicators = can('dossiers') && await publicData('public_indicators');
+  return [
+    heading,
+    part(t('Actualité et crises'), can('dossiers') ? [dossierForm(), await eventForm(), dilemmaForm()] : []),
+    part(t('Votes, documents et débats'), [can('votes') && documentForm('vote'), can('votes') && documentForm('signature'), can('debats') && debateForm()]),
+    part(t('Sanctions et indicateurs'), [can('votes') && sanctionForm(), indicators?.delegations?.length > 0 && adjustForm(indicators.delegations)]),
+    part(t('Ressources'), [can('ressources') && h('details', { class: 'card' }, h('summary', {}, t('Ajouter une ressource')), resourceForm())]),
+  ];
+}
+
+const VIEWS = { rediger: writeView, sanctions: sanctionsView, crises: crisesView, renseignement: intelView, cour: courtView, indicateurs: indicatorsView, pays: countriesView, application: appView, traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
 const PUBLIC = ['', 'indicateurs', 'pays', 'application', 'actualite', 'carte', 'journal', 'aide', 'mentions', 'confidentialite'];
 let turn = 0;
 
@@ -731,9 +773,9 @@ function menu(section) {
   };
   nav.replaceChildren(...[['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')], ['journal', t('Journal')], ['aide', t('Mode d’emploi')], ['application', t('Application mobile')]].map(link),
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
-  const pages = [can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')], bureau && !me.user.permissions && ['logs', t('Logs et stats')], bureau && !me.user.permissions && ['saison', t('Saisons')]].filter(Boolean);
+  const pages = [bureau && ['rediger', t('Rédiger')], can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')], bureau && !me.user.permissions && ['logs', t('Logs et stats')], bureau && !me.user.permissions && ['saison', t('Saisons')]].filter(Boolean);
   band(subnav, subnavInner, pages.length > 0, t('Bureau'), pages);
-  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')], ['cour', t('Cour')], ['crises', t('Crises')], seated && ['renseignement', t('Renseignement')], ['indicateurs', t('Indicateurs')], ['pays', t('Fiches pays')],
+  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')], ['cour', t('Cour')], ['sanctions', t('Sanctions')], ['crises', t('Crises')], seated && ['renseignement', t('Renseignement')], ['indicateurs', t('Indicateurs')], ['pays', t('Fiches pays')],
     ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], seated && ['alliances', t('Alliances')], ['debats', t('Débats')]].filter(Boolean));
 }
 
@@ -764,7 +806,10 @@ async function render() {
     if (section === 'connexion') { location.hash = '#/delegation'; return; }
   }
   try {
-    show(await (VIEWS[section] || welcomeView)(id), ['', 'aide', 'mentions', 'confidentialite'].includes(section));
+    const note = me?.user && !isBureau() && BUREAU_NOTES[section];
+    const shortcut = isBureau() && ['actualite', 'documents', 'votes', 'debats', 'crises', 'indicateurs'].includes(section) && !id
+      && h('p', {}, h('a', { class: 'button', href: '#/rediger' }, t('Rédiger (Bureau)')));
+    show([note && h('p', { class: 'notice' }, note), shortcut, await (VIEWS[section] || welcomeView)(id)], ['', 'aide', 'mentions', 'confidentialite'].includes(section));
   } catch (error) {
     if (error.status === 401) { supa.forget(); me = null; await render(); } else toast(error.message);
   }

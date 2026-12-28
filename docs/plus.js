@@ -19,7 +19,7 @@ function eventList(events) {
   return events.filter((e) => !e.closed).map((e) => h('article', { class: 'card crisis' },
     h('div', { class: 'row' }, h('span', { class: 'crisis-label' }, t('Événement de crise')), countdown(e)),
     h('h3', {}, e.title), h('p', { class: 'text' }, e.body), h('div', { class: 'meta' }, when(e.at)),
-    can('dossiers') && action(t('Clore l’événement'), async () => { if (confirm(t('Clore l’événement ?'))) { await api(`events/${e.id}/close`, {}); await render(); } }, 'link')));
+    can('dossiers') && bureauAction(t('Clore l’événement'), async () => { if (confirm(t('Clore l’événement ?'))) { await api(`events/${e.id}/close`, {}); await render(); } }, 'link')));
 }
 
 async function eventForm() {
@@ -31,7 +31,7 @@ async function eventForm() {
     deadlineInput(),
   ], async (data) => {
     await api('events', { ...Object.fromEntries(data), deadline: instant(data.get('deadline')) });
-    await render();
+    location.hash = '#/actualite';
     toast(t('Événement déclenché.'));
   }), { title: t('Séisme majeur : appel à l’aide internationale'), body: t('Un séisme a frappé la capitale. Les délégations ont jusqu’à la date limite pour annoncer leur aide et ses conditions.') }));
 }
@@ -50,6 +50,7 @@ function motionList(motions, describe) {
     'alliance-invite': (x) => [`alliances/${x.alliance}/invite`, { delegationId: x.delegation }], 'alliance-answer': (x) => [`alliances/${x.alliance}/answer`, { accept: x.accept }],
     'treaty-propose': (x) => ['treaties', x], 'treaty-answer': (x) => [`treaties/${x.treaty}/answer`, { accept: x.accept }], 'treaty-denounce': (x) => [`treaties/${x.treaty}/denounce`, {}],
     'dilemma-choose': (x) => [`dilemmas/${x.dilemma}/choose`, { option: x.option }], 'intel-spy': (x) => ['intel', x],
+    'sanction-request': (x) => ['sanction-requests', x],
     'case-report': (x) => ['cases', x], 'case-defend': (x) => [`cases/${x.case}/defend`, { text: x.text }],
     'alliance-show': (x) => [`alliances/${x.alliance}/show`, { shown: x.shown }], 'alliance-leave': (x) => [`alliances/${x.alliance}/leave`, {}] };
   return h('div', { class: 'card pending' }, h('h2', {}, t('En attente d’un deuxième accord')), motions.map((m) => h('div', { class: 'motion' },
@@ -130,7 +131,7 @@ async function journalView() {
 
 // ---- Tableau de bord ----
 // Ce qui attend une action de ce membre (les dossiers sans position sont proposés, pas comptés).
-const todoCount = (d) => (d ? d.documents.filter((x) => !x.voted).length + d.motions.length + d.positions.length + d.invites.length + d.messages.length + (d.treaties?.length || 0) + (d.team ? 1 : 0) + (d.dilemmas?.length || 0) : 0);
+const todoCount = (d) => (d ? d.documents.filter((x) => !x.voted).length + d.motions.length + d.positions.length + d.invites.length + d.messages.length + (d.treaties?.length || 0) + (d.team ? 1 : 0) + (d.dilemmas?.length || 0) + (d.requests || 0) : 0);
 
 async function dashboardView() {
   const heading = title(t('Tableau de bord'), t('Tout ce qui attend votre délégation.'));
@@ -143,7 +144,7 @@ async function dashboardView() {
   const block2 = (name, rows2) => h('section', { class: 'card' }, h('h2', {}, `${name} (${rows2.length})`),
     rows2.length ? h('ul', { class: 'votes' }, rows2) : h('p', { class: 'meta' }, t('Rien en attente.')));
   const kinds = { signature: t('Document'), vote: t('Vote'), amendement: t('Amendement') };
-  const target = (m) => (m.action === 'amend' ? `#/documents/${m.document}` : m.action.startsWith('treaty-') ? '#/traites' : m.action.startsWith('case-') ? '#/cour' : m.action.startsWith('dilemma-') ? '#/crises' : m.action.startsWith('intel-') ? '#/renseignement' : '#/alliances');
+  const target = (m) => (m.action === 'amend' ? `#/documents/${m.document}` : m.action.startsWith('treaty-') ? '#/traites' : m.action.startsWith('case-') ? '#/cour' : m.action.startsWith('dilemma-') ? '#/crises' : m.action.startsWith('intel-') ? '#/renseignement' : m.action.startsWith('sanction-') ? '#/sanctions' : '#/alliances');
 
   return [
     heading,
@@ -151,9 +152,10 @@ async function dashboardView() {
     h('div', { class: 'board' },
       block2(t('Votes et signatures'), data.documents.map((d) => row(`#/${pageOf(d.kind)}/${d.id}`, `${kinds[d.kind]} : ${d.title}`,
         [d.voted ? h('span', { class: 'meta' }, t('vous avez voté, en attente des autres')) : h('span', { class: 'tag' }, t('à voter')), countdown(d)]))),
-      block2(t('Approbations'), [...data.motions.map((m) => row(target(m), m.action === 'amend' ? t('Un amendement à approuver') : m.action.startsWith('treaty-') ? t('Une décision sur un traité à approuver') : m.action.startsWith('case-') ? t('Une démarche devant la Cour à approuver') : m.action.startsWith('dilemma-') ? t('Un choix de crise à approuver') : m.action.startsWith('intel-') ? t('Une opération de renseignement à approuver') : t('Une décision d’alliance à approuver'))),
+      block2(t('Approbations'), [...data.motions.map((m) => row(target(m), m.action === 'amend' ? t('Un amendement à approuver') : m.action.startsWith('treaty-') ? t('Une décision sur un traité à approuver') : m.action.startsWith('case-') ? t('Une démarche devant la Cour à approuver') : m.action.startsWith('dilemma-') ? t('Un choix de crise à approuver') : m.action.startsWith('intel-') ? t('Une opération de renseignement à approuver') : m.action.startsWith('sanction-') ? t('Une demande de sanction à approuver') : t('Une décision d’alliance à approuver'))),
         ...data.positions.map((x) => row('#/actualite', t('Position à approuver : {t}', { t: x.title })))]),
       block2(t('Messages non lus'), [data.team > 0 && row('#/messages/equipe', t('Ma délégation (interne)'), h('span', { class: 'tag' }, String(data.team))), ...data.messages.map((m) => row(`#/messages/${m.fromId}`, `${flag(delegationById(m.fromId))} ${m.name}`, h('span', { class: 'tag' }, String(m.count))))].filter(Boolean)),
+      block2(t('Demandes de sanction à trancher'), data.requests ? [row('#/sanctions', t('{n} demande(s) en attente', { n: data.requests }))] : []),
       block2(t('Crises à trancher'), (data.dilemmas || []).map((x) => row('#/crises', x.title))),
       block2(t('Traités à signer'), (data.treaties || []).map((x) => row(`#/traites/${x.id}`, x.title))),
       block2(t('Invitations'), data.invites.map((i) => row('#/alliances', i.name))),
