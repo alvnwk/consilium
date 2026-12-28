@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons', 'asm_cases', 'asm_adjustments', 'asm_push_subs']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons', 'asm_cases', 'asm_adjustments', 'asm_push_subs', 'asm_team_messages']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -347,4 +347,13 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   // Notifications : adresse reconnue seulement, remise avec l'alerte.
   await assert.rejects(ok(chefPl, 'push_subscribe', { p_endpoint: 'https://exemple.test/x', p_p256dh: 'p'.repeat(40), p_auth: 'a'.repeat(16) }));
   await ok(chefPl, 'push_subscribe', { p_endpoint: 'https://fcm.googleapis.com/fcm/send/abc', p_p256dh: 'p'.repeat(40), p_auth: 'a'.repeat(16) });
+
+  // Discussion interne : la délégation seulement, avec ses non-lus.
+  await ok(chefPl, 'team_say', { p_body: 'Entre nous seulement' });
+  assert.equal((await ok(pl2, 'team_chat')).at(-1).body, 'Entre nous seulement');
+  assert.equal((await ok(pl2, 'dashboard')).team, 1);
+  await ok(pl2, 'team_read');
+  assert.equal((await ok(pl2, 'dashboard')).team, 0);
+  assert.equal((await ok(chefPl, 'dashboard')).team, 0, 'ses propres messages');
+  assert.ok(!(await ok(gr1, 'team_chat')).some((m) => m.body === 'Entre nous seulement'));
 });

@@ -129,7 +129,7 @@ async function journalView() {
 
 // ---- Tableau de bord ----
 // Ce qui attend une action de ce membre (les dossiers sans position sont proposés, pas comptés).
-const todoCount = (d) => (d ? d.documents.filter((x) => !x.voted).length + d.motions.length + d.positions.length + d.invites.length + d.messages.length + (d.treaties?.length || 0) : 0);
+const todoCount = (d) => (d ? d.documents.filter((x) => !x.voted).length + d.motions.length + d.positions.length + d.invites.length + d.messages.length + (d.treaties?.length || 0) + (d.team ? 1 : 0) : 0);
 
 async function dashboardView() {
   const heading = title(t('Tableau de bord'), t('Tout ce qui attend votre délégation.'));
@@ -152,7 +152,7 @@ async function dashboardView() {
         [d.voted ? h('span', { class: 'meta' }, t('vous avez voté, en attente des autres')) : h('span', { class: 'tag' }, t('à voter')), countdown(d)]))),
       block2(t('Approbations'), [...data.motions.map((m) => row(target(m), m.action === 'amend' ? t('Un amendement à approuver') : m.action.startsWith('treaty-') ? t('Une décision sur un traité à approuver') : m.action.startsWith('case-') ? t('Une démarche devant la Cour à approuver') : t('Une décision d’alliance à approuver'))),
         ...data.positions.map((x) => row('#/actualite', t('Position à approuver : {t}', { t: x.title })))]),
-      block2(t('Messages non lus'), data.messages.map((m) => row(`#/messages/${m.fromId}`, `${flag(delegationById(m.fromId))} ${m.name}`, h('span', { class: 'tag' }, String(m.count))))),
+      block2(t('Messages non lus'), [data.team > 0 && row('#/messages/equipe', t('Ma délégation (interne)'), h('span', { class: 'tag' }, String(data.team))), ...data.messages.map((m) => row(`#/messages/${m.fromId}`, `${flag(delegationById(m.fromId))} ${m.name}`, h('span', { class: 'tag' }, String(m.count))))].filter(Boolean)),
       block2(t('Traités à signer'), (data.treaties || []).map((x) => row(`#/traites/${x.id}`, x.title))),
       block2(t('Invitations'), data.invites.map((i) => row('#/alliances', i.name))),
       block2(t('Dossiers sans position'), data.dossiers.map((n) => row('#/actualite', n.title)))),
@@ -208,7 +208,7 @@ const LEGAL = {
         ['Simulation. ', 'Les textes que vous publiez, vos votes, vos messages et les ressources que vous déposez.']],
         'Ces données servent à faire fonctionner la simulation pour les membres de l’association (exécution de l’adhésion) et à protéger les comptes. Les alertes par e-mail peuvent être coupées à tout moment dans « Ma délégation ». Si vous activez les notifications sur un appareil, son adresse technique de notification est conservée et l’envoi passe par le service du navigateur (Apple, Google, Mozilla ou Microsoft).'],
       ['Qui voit quoi', [['Public. ', 'Les noms des délégations et leurs pays, les positions adoptées, les alliances que les délégations choisissent d’afficher, les titres et résultats chiffrés du journal.'],
-        ['Membres connectés. ', 'Les documents, signatures, votes et débats.'], ['Votre délégation. ', 'Elle seule lit ses votes internes et ses notes ; les messages sont lus par les deux délégations concernées.'],
+        ['Membres connectés. ', 'Les documents, signatures, votes et débats.'], ['Votre délégation. ', 'Elle seule lit ses votes internes, ses notes et sa discussion interne ; les messages sont lus par les deux délégations concernées.'],
         ['Bureau et technique. ', 'Le Bureau gère les accès ; les administrateurs techniques de la base peuvent accéder aux données pour la maintenance.']]],
       ['Prestataires', 'GitHub (hébergement et envoi des alertes), Supabase (comptes et données), OVH (messagerie). Certains sont établis hors de l’Union européenne. Les données ne sont jamais vendues ni utilisées à des fins publicitaires.'],
       ['Durée de conservation', 'Tant que votre compte existe. Vous pouvez le supprimer dans « Ma délégation » : les textes déjà publiés restent sans votre nom. Les alertes envoyées sont effacées après 30 jours, les logs d’activité (qui a fait quoi, lus par le Bureau) après un an. À la fin d’une saison, les résultats sont archivés (avec les noms des membres) et le reste de la simulation est effacé.'],
@@ -232,7 +232,7 @@ const LEGAL = {
         ['Simulation. ', 'The texts you publish, your votes, your messages and the resources you upload.']],
         'This data is used to run the simulation for members of the association (performance of membership) and to protect accounts. Email alerts can be switched off at any time under “My delegation”. If you turn on notifications on a device, its technical notification address is stored and delivery goes through the browser’s service (Apple, Google, Mozilla or Microsoft).'],
       ['Who sees what', [['Public. ', 'Delegation names and countries, adopted positions, alliances that delegations choose to show, titles and vote counts in the journal.'],
-        ['Signed-in members. ', 'Documents, signatures, votes and debates.'], ['Your delegation. ', 'It alone reads its internal votes and notes; messages are read by the two delegations concerned.'],
+        ['Signed-in members. ', 'Documents, signatures, votes and debates.'], ['Your delegation. ', 'It alone reads its internal votes, notes and internal discussion; messages are read by the two delegations concerned.'],
         ['Board and technical staff. ', 'The Board manages access; technical administrators of the database may access data for maintenance.']]],
       ['Providers', 'GitHub (hosting and sending of alerts), Supabase (accounts and data), OVH (email). Some are established outside the European Union. Data is never sold or used for advertising.'],
       ['Retention', 'As long as your account exists. You can delete it under “My delegation”: texts already published remain without your name. Sent alerts are erased after 30 days, the activity log (who did what, read by the Board) after one year. At the end of a season, results are archived (with member names) and the rest of the simulation is erased.'],

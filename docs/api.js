@@ -118,6 +118,9 @@ async function api(path, body) {
       if (!id) return body ? r('propose_treaty', { p_title: body.title, p_object: body.object, p_preamble: body.preamble, p_commitments: body.commitments, p_months: body.months, p_parties: body.parties, p_public: body.public }) : r('treaties_list');
       if (sub === 'answer') return r('answer_treaty', { p_treaty: n, p_accept: body.accept });
       return r('denounce_treaty', { p_treaty: n });
+    case 'team':
+      if (id === 'read') return r('team_read');
+      return body ? r('team_say', { p_body: body.body }) : r('team_chat');
     case 'export': return r('export');
     case 'sanctions': return id ? r('lift_sanction', { p_document: n }) : r('create_sanction', { p_target: Number(body.target), p_type: body.type, p_days: Number(body.days), p_reason: body.reason, p_deadline: body.deadline });
     case 'cases':

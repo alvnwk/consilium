@@ -336,7 +336,7 @@ async function homeView() {
     ballots.length > 0 && h('p', { class: 'notice' }, h('a', { href: '#/votes' }, t('{n} vote(s) attendent votre délégation.', { n: ballots.length }))),
     waiting.length > 0 && h('p', { class: 'notice' }, h('a', { href: '#/documents' }, t('{n} document(s) attendent la décision de votre délégation.', { n: waiting.length }))),
     h('div', { class: 'columns' },
-      h('section', {}, h('h2', {}, t('Ressources')), list.length ? list : empty(t('Aucune ressource pour le moment.'))),
+      h('section', {}, delegation && h('p', {}, h('a', { class: 'button', href: '#/messages/equipe' }, t('Discuter avec ma délégation'))), h('h2', {}, t('Ressources')), list.length ? list : empty(t('Aucune ressource pour le moment.'))),
       h('aside', {},
         delegation && h('div', { class: 'card' }, h('h2', {}, t('La délégation')), h('ul', { class: 'seats' }, SEATS.map(([role, label, mission]) => {
           const holder = me.members.find((m) => m.role === role);
@@ -514,22 +514,34 @@ function live(container, load, draw) {
 async function messagesView(id) {
   if (!me.user.delegationId) return [title(t('Messages')), empty(t('Les messages sont privés entre délégations : le Bureau n’y a pas accès.'))];
   const others = me.delegations.filter((d) => d.id !== me.user.delegationId);
+  const team = id === 'equipe';
   const other = others.find((d) => d.id === Number(id));
-  const menu = h('nav', { class: 'card list', 'aria-label': t('Délégations') }, others.map((d) => h('a', { href: `#/messages/${d.id}`, 'aria-current': other?.id === d.id ? 'page' : null }, `${flag(d)} ${d.name}`)));
-  let thread = empty(t('Choisissez une délégation à qui écrire.'));
-  if (other) {
+  const item = (href, current, label) => h('a', { href, 'aria-current': current ? 'page' : null }, label);
+  const menu = h('nav', { class: 'card list', 'aria-label': t('Délégations') },
+    item('#/messages/equipe', team, `${flag(myDelegation())} ${t('Ma délégation (interne)')}`),
+    others.map((d) => item(`#/messages/${d.id}`, other?.id === d.id, `${flag(d)} ${d.name}`)));
+  let thread = empty(t('Choisissez une conversation.'));
+  if (team || other) {
+    // La même fenêtre sert à la discussion interne et aux échanges entre délégations.
+    const load = team
+      ? async () => { const list = await api('team'); api('team/read', {}).catch(() => {}); return list; }
+      : async () => { const list = await api(`messages/${other.id}`); api(`read/${other.id}`, {}).catch(() => {}); return list; };
     const box = h('div', { class: 'thread', 'aria-live': 'polite' });
-    const refresh = live(box, async () => { const list = await api(`messages/${other.id}`); api(`read/${other.id}`, {}).catch(() => {}); return list; }, (messages) => messages.map((m) => h('div', { class: `message ${m.fromId === me.user.delegationId ? 'mine' : ''}` },
-      h('div', { class: 'meta' }, who(m.author, m.role, m.fromId === me.user.delegationId ? myDelegation() : other), ` ${when(m.at)}`), h('div', { class: 'text' }, m.body))));
-    thread = h('div', { class: 'card' }, h('h2', {}, t('Échange avec : {d}', { d: other.name })), box,
+    const refresh = live(box, load, (messages) => messages.map((m) => {
+      const mine = team ? m.mine : m.fromId === me.user.delegationId;
+      return h('div', { class: `message ${mine ? 'mine' : ''}` },
+        h('div', { class: 'meta' }, who(m.author || t('Compte supprimé'), m.role, team || mine ? myDelegation() : other), ` ${when(m.at)}`), h('div', { class: 'text' }, m.body));
+    }));
+    thread = h('div', { class: 'card' }, h('h2', {}, team ? t('Discussion de votre délégation') : t('Échange avec : {d}', { d: other.name })),
+      team && h('p', { class: 'meta' }, t('Seuls les membres de votre délégation la lisent.')), box,
       form(t('Envoyer'), [field(t('Message'), area('body', { required: true, maxlength: 4000, rows: 3 }))], async (data, node) => {
-        await api(`messages/${other.id}`, { body: data.get('body') });
+        await api(team ? 'team' : `messages/${other.id}`, { body: data.get('body') });
         node.reset();
         await refresh();
       }));
     await refresh();
   }
-  return [title(t('Messages'), t('Diplomatie de couloir : seuls les membres des deux délégations lisent l’échange.')), h('div', { class: 'columns reverse' }, menu, h('section', {}, thread))];
+  return [title(t('Messages'), t('En interne avec votre délégation, ou d’une délégation à l’autre.')), h('div', { class: 'columns reverse' }, menu, h('section', {}, thread))];
 }
 
 // ---- Débats ----

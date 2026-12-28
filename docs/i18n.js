@@ -651,6 +651,12 @@ const EN = {
   'Une démarche devant la Cour à approuver': 'A Court filing to approve',
   'Violation signalée': 'Breach reported',
   'La Cour a statué': 'The Court has ruled',
+  'Ma délégation (interne)': 'My delegation (internal)',
+  'Choisissez une conversation.': 'Choose a conversation.',
+  'Discussion de votre délégation': 'Your delegation’s discussion',
+  'Seuls les membres de votre délégation la lisent.': 'Only members of your delegation read it.',
+  'En interne avec votre délégation, ou d’une délégation à l’autre.': 'Within your delegation, or from one delegation to another.',
+  'Discuter avec ma délégation': 'Talk with my delegation',
 };
 
 // t('Délégation : {d}', { d: 'Italie' })

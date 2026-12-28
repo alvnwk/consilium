@@ -106,6 +106,9 @@ create table if not exists public.asm_adjustments (
 create table if not exists public.asm_push_subs (
   endpoint text primary key, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
   p256dh text not null, auth text not null, at timestamptz not null default now());
+create table if not exists public.asm_team_messages (
+  id bigint generated always as identity primary key, delegation_id bigint not null references public.asm_delegations(id) on delete cascade,
+  user_id uuid references public.asm_profiles(user_id) on delete set null, body text not null, at timestamptz not null default now());
 create table if not exists public.asm_outbox (
   id bigint generated always as identity primary key, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
   subject text not null, path text not null, at timestamptz not null default now(), sent_at timestamptz);
@@ -139,7 +142,7 @@ create table if not exists public.asm_resources (
   user_id uuid references public.asm_profiles(user_id) on delete set null, at timestamptz not null default now());
 
 do $$ declare t text; begin
-  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions','reads','logs','treaties','treaty_parties','alliance_messages','seasons','cases','adjustments','push_subs'] loop
+  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions','reads','logs','treaties','treaty_parties','alliance_messages','seasons','cases','adjustments','push_subs','team_messages'] loop
     execute format('alter table public.asm_%s enable row level security', t);
     execute format('revoke all on public.asm_%s from anon, authenticated', t);
   end loop;
@@ -1217,6 +1220,7 @@ begin
   delete from asm_positions where id is not null;
   delete from asm_news where id is not null;
   delete from asm_messages where id is not null;
+  delete from asm_team_messages where id is not null;
   delete from asm_reads where user_id is not null;
   delete from asm_speeches where id is not null;
   delete from asm_debates where id is not null;
@@ -1410,6 +1414,31 @@ begin
   delete from asm_push_subs where endpoint = p_endpoint;
 end $$;
 
+-- ---- Discussion interne d'une délégation : ses membres seulement ----
+create or replace function public.asm_team_chat()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'author', u.name, 'role', u.role, 'mine', m.user_id = p.user_id, 'body', m.body, 'at', m.at) order by m.id), '[]')
+    from (select * from asm_team_messages where delegation_id = p.delegation_id order by id desc limit 200) m left join asm_profiles u on u.user_id = m.user_id);
+end $$;
+create or replace function public.asm_team_say(p_body text)
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  insert into asm_team_messages (delegation_id, user_id, body) values (p.delegation_id, p.user_id, asm_text(p_body, 'Message', 4000));
+  perform asm_notify(p.delegation_id, 'Nouveau message dans votre délégation', '#/messages/equipe');
+end $$;
+-- La lecture est notée sous l'identifiant de sa propre délégation, qui ne s'écrit jamais à elle-même.
+create or replace function public.asm_team_read()
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  insert into asm_reads (user_id, other_id, last_id)
+    select p.user_id, p.delegation_id, max(id) from asm_team_messages where delegation_id = p.delegation_id having max(id) is not null
+    on conflict (user_id, other_id) do update set last_id = excluded.last_id;
+end $$;
+
 -- ---- Tableau de bord : tout ce qui attend le membre et sa délégation ----
 create or replace function public.asm_dashboard()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -1433,6 +1462,8 @@ begin
       from asm_alliance_members m join asm_alliances a on a.id = m.alliance_id where m.delegation_id = p.delegation_id and m.status = 'invitee'),
     'treaties', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title) order by t.id), '[]')
       from asm_treaty_parties x join asm_treaties t on t.id = x.treaty_id where x.delegation_id = p.delegation_id and x.status = 'attente' and t.status = 'propose'),
+    'team', (select count(*) from asm_team_messages m where m.delegation_id = p.delegation_id and m.user_id is distinct from p.user_id
+      and m.id > coalesce((select last_id from asm_reads r where r.user_id = p.user_id and r.other_id = p.delegation_id), 0)),
     'messages', (select coalesce(jsonb_agg(jsonb_build_object('fromId', g.id, 'name', g.name, 'count', c.n) order by g.name), '[]')
       from (select msg.from_id, count(*) n from asm_messages msg
             left join asm_reads r on r.user_id = p.user_id and r.other_id = msg.from_id
