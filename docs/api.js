@@ -55,15 +55,18 @@ const supa = (() => {
       keep(null);
     },
     forget: () => keep(null),
+    // Réglages publics du service des comptes (la confirmation des adresses est-elle active ?).
+    settings: async () => (await fetch(`${supabaseUrl}/auth/v1/settings`, { headers: { apikey: supabaseAnonKey } })).json(),
     recover: (email) => request(`/auth/v1/recover?redirect_to=${encodeURIComponent(location.origin + location.pathname)}`, { email }),
     async newPassword(password) { await request('/auth/v1/user', { password }, { method: 'PUT', token: await token() }); },
-    // Retour depuis le lien « mot de passe oublié » : les jetons arrivent après le « # ».
+    // Retour depuis un lien reçu par e-mail (confirmation ou mot de passe oublié) : les jetons arrivent après le « # ».
     takeRecovery() {
       const params = new URLSearchParams(location.hash.slice(1));
-      if (params.get('type') !== 'recovery' || !params.get('access_token')) return false;
+      const type = params.get('type');
+      if (!['signup', 'recovery'].includes(type) || !params.get('access_token')) return false;
       keep(Object.fromEntries(params));
-      history.replaceState(null, '', location.pathname);
-      return true;
+      history.replaceState(null, '', `${location.pathname}#/delegation`);
+      return type === 'recovery';
     },
   };
 })();
@@ -100,9 +103,10 @@ async function api(path, body) {
     case 'drafts': return r('drafts');
     case 'admin': {
       if (!id) return r('admin');
-      const [, kind, target, action] = path.split('/');
-      if (kind === 'users') return r('set_member', { p_user: target, p_delegation: Number(body.delegationId), p_role: body.role });
-      return action === 'code' ? r('new_code', { p_delegation: Number(target) }) : r('create_delegation', { p_name: body.name });
+      const kind = id;
+      if (kind === 'allow') return r('allow', { p_email: body.email, p_delegation: Number(body.delegationId), p_role: body.role });
+      if (kind === 'revoke') return r('revoke', { p_email: body.email });
+      return r('create_delegation', { p_name: body.name });
     }
     default: throw new Error(`Appel inconnu : ${path}`);
   }

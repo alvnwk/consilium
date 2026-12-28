@@ -9,9 +9,9 @@ export async function seed(db, url) {
     return data;
   }
   const rpc = (token, name, params = {}) => post(`/rest/v1/rpc/asm_${name}`, params, token);
-  async function register(email, name, code, p_role = null) {
+  async function register(email, name, p_code = '') {
     const { access_token: token } = await post('/auth/v1/signup', { email, password: PASSWORD });
-    await rpc(token, 'join', { p_name: name, p_code: code, p_role });
+    await rpc(token, 'join', { p_name: name, p_code });
     return token;
   }
 
@@ -22,8 +22,11 @@ export async function seed(db, url) {
   const chefs = {};
   const second = {};
   for (const d of delegations) {
-    chefs[d.name] = await register(`${d.name.toLowerCase()}@demo.test`, `Porte-parole ${d.name}`, d.code, 'porte-parole');
-    second[d.name] = await register(`${d.name.toLowerCase()}2@demo.test`, `Juriste ${d.name}`, d.code, 'juriste');
+    const [first, other] = [`${d.name.toLowerCase()}@demo.test`, `${d.name.toLowerCase()}2@demo.test`];
+    await rpc(bureau, 'allow', { p_email: first, p_delegation: d.id, p_role: 'porte-parole' });
+    await rpc(bureau, 'allow', { p_email: other, p_delegation: d.id, p_role: 'juriste' });
+    chefs[d.name] = await register(first, `Porte-parole ${d.name}`);
+    second[d.name] = await register(other, `Juriste ${d.name}`);
   }
   const id = (name) => delegations.find((d) => d.name === name).id;
 

@@ -11,7 +11,8 @@ Ne pas réutiliser le projet de l'espace Nova : il n'accepte que des adresses in
 
 1. supabase.com → **New project**, région en Europe.
 2. **SQL Editor** → coller tout `supabase.sql` → **Run**. Noter le `code_du_bureau` affiché.
-3. **Authentication → Sign In / Providers → Email** : désactiver « Confirm email », longueur minimale du mot de passe : 10.
+3. **Authentication → Sign In / Providers → Email** : **laisser « Confirm email » activé**
+   (sinon n'importe qui peut s'inscrire avec l'adresse d'un membre), longueur minimale du mot de passe : 10.
 4. **Project Settings → API** : copier la *Project URL* et la clé *anon* / *publishable* dans `docs/config.js`.
    Jamais la clé *service_role* / *secret*.
 
@@ -45,13 +46,16 @@ les ajouts vont dans `docs/app.css`.
 
 ### 3. Premier démarrage
 
-Créer son compte avec le code du Bureau, créer les délégations dans « Gestion », remettre à chacune son code.
-Chaque délégation accueille trois membres, qui choisissent chacun un rôle libre.
+Créer son compte, confirmer son adresse, entrer le code du Bureau. Dans « Gestion » : créer les délégations,
+puis inscrire l'adresse de chaque membre avec sa délégation et son rôle. Seules ces adresses peuvent entrer ;
+« Retirer l'accès » coupe un accès à tout moment.
 
 ## Avant d'inviter des membres
 
-- **Mot de passe oublié** : l'envoi d'e-mails intégré à Supabase est très limité et ne convient pas à des membres.
+- **E-mails** (inscription, mot de passe oublié) : l'envoi d'e-mails intégré à Supabase est très limité et ne convient pas à des membres.
   Brancher un service d'envoi (**Authentication → Emails → SMTP Settings**).
+  C'est aussi **indispensable pour les confirmations d'inscription** : sans lui, Supabase n'écrit qu'aux
+  adresses de l'équipe du projet.
 - **Mentions légales et confidentialité** (noms, adresses, messages) : pas encore écrites.
 - Sur l'offre gratuite, un projet Supabase inactif environ une semaine est mis en pause (à réveiller depuis le tableau de bord).
 
@@ -62,7 +66,7 @@ Trois rôles (Porte-parole, Émissaire, Juriste), **mêmes droits**.
 - **Signer ou refuser** un document : chaque membre vote ; deux voix identiques engagent la délégation, définitivement.
 - **Prendre position** sur un dossier : un membre propose, un deuxième approuve ; la position devient publique, sans nom de membre.
 - **Messages** : entre deux délégations ; le Bureau n'y a pas accès dans le site (l'administrateur Supabase, lui, peut lire la base).
-- **Bureau** : ouvre les dossiers, débats et documents, crée les délégations, réattribue les sièges.
+- **Bureau** : ouvre les dossiers, débats et documents, crée les délégations, autorise et retire les accès.
 
 Une délégation d'un seul membre ne peut ni signer ni prendre position.
 

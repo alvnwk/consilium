@@ -33,6 +33,7 @@ const SEATS = [
 ];
 const POSITIONS = { salue: t('Salue'), deplore: t('Déplore'), condamne: t('Condamne'), inquiete: t('S’inquiète de'), 'prend-acte': t('Prend acte de') };
 const seatOptions = () => SEATS.map(([v, label]) => [v, label]);
+const seatName = (role) => SEATS.find(([v]) => v === role)[1];
 const STANCES = { pour: t('Pour'), contre: t('Contre'), neutre: t('Neutre'), presidence: t('Présidence') };
 const DECISIONS = { signe: t('Signé'), refuse: t('Refusé'), attente: t('En attente') };
 const isBureau = () => me.user.role === 'bureau';
@@ -65,7 +66,7 @@ const action = (label, run, cls = '') => h('button', { type: 'button', class: cl
 const PASSWORD = { type: 'password', required: true, minlength: 10, autocomplete: 'new-password' };
 
 async function join(data) {
-  const result = await supa.rpc('join', { p_name: data.get('name'), p_code: data.get('code'), p_role: data.get('role') });
+  const result = await supa.rpc('join', { p_name: data.get('name'), p_code: data.get('code') });
   if (result.error) throw new Error(result.error);
 }
 
@@ -86,7 +87,7 @@ function authView() {
         h('p', { class: 'row' }, link(t('Créer un compte'), 'register'), link(t('Mot de passe oublié'), 'forgot')));
     } else if (mode === 'register') {
       box.replaceChildren(h('h2', {}, t('Créer mon compte')),
-        form(t('Créer le compte'), [email(), field(t('Mot de passe (10 caractères au moins)'), input('password', PASSWORD))], async (data) => {
+        form(t('Créer le compte'), [h('p', { class: 'meta' }, t('Utilisez l’adresse que vous avez donnée au Bureau.')), email(), field(t('Mot de passe (10 caractères au moins)'), input('password', PASSWORD))], async (data) => {
           if (!await supa.signUp(data.get('email'), data.get('password'))) {
             toast(t('Confirmez votre adresse depuis l’e-mail reçu, puis connectez-vous.'));
             return go('login');
@@ -112,8 +113,7 @@ function joinView() {
   return h('section', { class: 'auth card' },
     form(t('Rejoindre'), [
       field(t('Nom affiché'), input('name', { required: true, maxlength: 60, autocomplete: 'name' })),
-      field(t('Code d’inscription remis par le Bureau'), input('code', { required: true, autocomplete: 'off' })),
-      field(t('Mon rôle dans la délégation'), select('role', seatOptions())),
+      h('details', {}, h('summary', {}, t('Je suis membre du Bureau')), field(t('Code du Bureau'), input('code', { autocomplete: 'off' }))),
     ], async (data) => { await join(data); location.hash = '#/delegation'; await start(); }),
     h('p', { class: 'row' }, action(t('Se déconnecter'), leave, 'link'), action(t('Supprimer mon compte'), removeAccount, 'link')));
 }
@@ -460,23 +460,28 @@ async function debatesView(id) {
 
 // ---- Bureau ----
 async function bureauView() {
-  const data = await api('admin');
+  const [data, settings] = await Promise.all([api('admin'), supa.settings().catch(() => null)]);
+  const delegationName = (id) => data.delegations.find((d) => d.id === id)?.name;
+  const where = select('delegationId', data.delegations.map((d) => [d.id, d.name]));
   return [
-    title(t('Bureau'), t('Délégations, codes d’inscription et rôles.')),
+    title(t('Bureau'), t('Délégations et accès des membres.')),
+    settings?.mailer_autoconfirm && h('p', { class: 'notice' }, t('Attention : la confirmation des adresses est désactivée dans Supabase. N’importe qui pourrait s’inscrire avec l’adresse d’un membre. Activez « Confirm email ».')),
     h('div', { class: 'card' }, h('h2', {}, t('Délégations')),
-      h('table', {}, h('thead', {}, h('tr', {}, h('th', {}, t('Délégation')), h('th', {}, t('Code d’inscription')), h('th', {}))),
-        h('tbody', {}, data.delegations.map((d) => h('tr', {}, h('td', {}, d.name), h('td', {}, h('code', {}, d.code)),
-          h('td', {}, action(t('Nouveau code'), async () => { if (confirm(t('Changer le code de {d} ? L’ancien ne fonctionnera plus.', { d: d.name }))) { await api(`admin/delegations/${d.id}/code`, {}); await render(); } }, 'link')))))),
-      form(t('Créer la délégation'), [field(t('Nom'), input('name', { required: true, maxlength: 60 }))], async (f) => { await api('admin/delegations', Object.fromEntries(f)); await start(); }),
-      h('p', { class: 'meta' }, t('Code réservé aux membres du Bureau : '), h('code', {}, data.bureauCode))),
-    h('div', { class: 'card' }, h('h2', {}, t('Membres')), data.users.filter((u) => u.role !== 'bureau').map((u) => {
-      const where = select('delegationId', data.delegations.map((d) => [d.id, d.name]), u.delegationId);
-      const role = select('role', seatOptions(), u.role);
-      where.setAttribute('aria-label', t('Délégation de {n}', { n: u.name }));
-      role.setAttribute('aria-label', t('Rôle de {n}', { n: u.name }));
-      return h('div', { class: 'member' }, h('div', {}, u.name, h('div', { class: 'meta' }, u.email)), where, role,
-        action(t('Enregistrer'), async () => { await api(`admin/users/${u.id}`, { delegationId: where.value, role: role.value }); toast(t('Enregistré.')); await render(); }, 'ghost'));
-    })),
+      h('p', { class: 'text' }, data.delegations.map((d) => d.name).join(', ') || t('Aucune délégation pour le moment.')),
+      form(t('Créer la délégation'), [field(t('Nom'), input('name', { required: true, maxlength: 60 }))], async (f) => { await api('admin/delegations', Object.fromEntries(f)); await start(); })),
+    data.delegations.length > 0 && h('div', { class: 'card' }, h('h2', {}, t('Autoriser un membre')),
+      form(t('Autoriser cette adresse'), [
+        field(t('Adresse e-mail'), input('email', { type: 'email', required: true, autocomplete: 'off' })),
+        field(t('Délégation'), where),
+        field(t('Rôle'), select('role', seatOptions())),
+      ], async (f) => { await api('admin/allow', Object.fromEntries(f)); await render(); toast(t('Adresse autorisée.')); })),
+    h('div', { class: 'card' }, h('h2', {}, t('Accès autorisés')),
+      data.invites.length ? data.invites.map((i) => h('div', { class: 'member' },
+        h('div', {}, i.name || t('Pas encore inscrit'), h('div', { class: 'meta' }, i.email)),
+        h('span', {}, delegationName(i.delegationId)), h('span', {}, seatName(i.role)),
+        action(t('Retirer l’accès'), async () => { if (confirm(t('Retirer l’accès de {e} ?', { e: i.email }))) { await api('admin/revoke', { email: i.email }); await render(); } }, 'ghost'),
+      )) : empty(t('Aucune adresse autorisée.'))),
+    h('p', { class: 'meta' }, t('Code réservé aux membres du Bureau : '), h('code', {}, data.bureauCode)),
   ];
 }
 
@@ -513,7 +518,7 @@ async function render() {
   if (!PUBLIC.includes(section)) {
     if (!supa.configured) return show(h('p', { class: 'notice' }, t('L’espace des délégations n’est pas encore ouvert.')));
     if (!me) return show([title(t('Espace des délégations'), t('Réservé aux membres de l’ESCLD inscrits dans une délégation.')), authView()]);
-    if (!me.user) return show([title(t('Rejoindre ma délégation'), t('Avec le code remis par le Bureau.')), joinView()]);
+    if (!me.user) return show([title(t('Rejoindre ma délégation'), t('Votre adresse doit avoir été autorisée par le Bureau.')), joinView()]);
     if (section === 'connexion') { location.hash = '#/delegation'; return; }
   }
   try {

@@ -5,13 +5,18 @@
 
 create table if not exists public.asm_settings (key text primary key, value text not null);
 create table if not exists public.asm_delegations (
-  id bigint generated always as identity primary key, name text not null unique, code text not null unique);
+  id bigint generated always as identity primary key, name text not null unique);
+alter table public.asm_delegations drop column if exists code; -- anciens codes d’inscription
 create table if not exists public.asm_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade, name text not null,
   delegation_id bigint references public.asm_delegations(id),
   role text not null check (role in ('bureau','porte-parole','emissaire','juriste')));
 -- Trois sièges par délégation, un par rôle. Les rôles n'ouvrent aucun droit différent.
 create unique index if not exists asm_one_seat on public.asm_profiles (delegation_id, role) where delegation_id is not null;
+-- Les seules adresses qui peuvent entrer : le Bureau en inscrit une par siège.
+create table if not exists public.asm_invites (
+  email text primary key, delegation_id bigint not null references public.asm_delegations(id),
+  role text not null check (role in ('porte-parole','emissaire','juriste')), unique (delegation_id, role));
 create table if not exists public.asm_attempts (user_id uuid not null references auth.users(id) on delete cascade, at timestamptz not null default now());
 create table if not exists public.asm_documents (
   id bigint generated always as identity primary key, title text not null, body text not null,
@@ -51,7 +56,7 @@ create table if not exists public.asm_resources (
   user_id uuid references public.asm_profiles(user_id) on delete set null, at timestamptz not null default now());
 
 do $$ declare t text; begin
-  foreach t in array array['settings','delegations','profiles','attempts','documents','parties','votes','news','positions','messages','debates','speeches','resources'] loop
+  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources'] loop
     execute format('alter table public.asm_%s enable row level security', t);
     execute format('revoke all on public.asm_%s from anon, authenticated', t);
   end loop;
@@ -85,32 +90,33 @@ begin
 end $$;
 
 -- ---- Comptes ----
+-- Entrée : le Bureau avec son code ; un membre si son adresse confirmée figure dans la liste du Bureau.
 -- Renvoie {"error": …} au lieu de lever une erreur, pour que la tentative reste comptée.
-create or replace function public.asm_join(p_name text, p_code text, p_role text)
+drop function if exists public.asm_join(text, text, text);
+create or replace function public.asm_join(p_name text, p_code text)
 returns jsonb language plpgsql security definer set search_path = public as $$
-declare v_name text := asm_text(p_name, 'Nom', 60); v_code text := upper(btrim(coalesce(p_code, ''))); v_del bigint; v_role text := 'bureau';
+declare v_name text := asm_text(p_name, 'Nom', 60); v_code text := upper(btrim(coalesce(p_code, ''))); i public.asm_invites;
 begin
   if auth.uid() is null then raise exception 'Veuillez vous connecter.'; end if;
   if exists (select 1 from asm_profiles where user_id = auth.uid()) then return '{}'; end if;
-  if (select count(*) from asm_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 10 then
-    return jsonb_build_object('error', 'Trop de tentatives. Réessayez dans une heure.');
-  end if;
-  if v_code is distinct from (select value from asm_settings where key = 'bureau_code') then
-    select id into v_del from asm_delegations where code = v_code for update;
-    if v_del is null then
+  if v_code <> '' then
+    if (select count(*) from asm_attempts where user_id = auth.uid() and at > now() - interval '1 hour') >= 10 then
+      return jsonb_build_object('error', 'Trop de tentatives. Réessayez dans une heure.');
+    end if;
+    if v_code is distinct from (select value from asm_settings where key = 'bureau_code') then
       insert into asm_attempts (user_id) values (auth.uid());
-      return jsonb_build_object('error', 'Code d’inscription inconnu.');
+      return jsonb_build_object('error', 'Code du Bureau inconnu.');
     end if;
-    if (select count(*) from asm_profiles where delegation_id = v_del) >= 3 then
-      return jsonb_build_object('error', 'Cette délégation est déjà au complet (3 membres).');
-    end if;
-    if p_role is null or p_role not in ('porte-parole','emissaire','juriste') then return jsonb_build_object('error', 'Choisissez un rôle.'); end if;
-    if exists (select 1 from asm_profiles where delegation_id = v_del and role = p_role) then
-      return jsonb_build_object('error', 'Ce rôle est déjà pris dans votre délégation : choisissez-en un autre.');
-    end if;
-    v_role := p_role;
+    insert into asm_profiles values (auth.uid(), v_name, null, 'bureau');
+    return '{}';
   end if;
-  insert into asm_profiles values (auth.uid(), v_name, v_del, v_role);
+  select x.* into i from asm_invites x join auth.users u on x.email = lower(u.email)
+    where u.id = auth.uid() and u.email_confirmed_at is not null for update of x;
+  if not found then return jsonb_build_object('error', 'Votre adresse n’est pas autorisée : contactez le Bureau.'); end if;
+  if exists (select 1 from asm_profiles where delegation_id = i.delegation_id and role = i.role) then
+    return jsonb_build_object('error', 'Ce siège est encore occupé : contactez le Bureau.');
+  end if;
+  insert into asm_profiles values (auth.uid(), v_name, i.delegation_id, i.role);
   return '{}';
 end $$;
 
@@ -131,6 +137,7 @@ create or replace function public.asm_delete_account()
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'Veuillez vous connecter.'; end if;
+  delete from asm_invites where email = (select lower(email) from auth.users where id = auth.uid());
   delete from auth.users where id = auth.uid();
 end $$;
 
@@ -318,9 +325,11 @@ begin
   perform asm_who('bureau');
   return jsonb_build_object(
     'bureauCode', (select value from asm_settings where key = 'bureau_code'),
-    'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'code', code) order by name), '[]') from asm_delegations),
-    'users', (select coalesce(jsonb_agg(jsonb_build_object('id', p.user_id, 'name', p.name, 'email', u.email, 'role', p.role,
-      'delegationId', p.delegation_id) order by p.name), '[]') from asm_profiles p join auth.users u on u.id = p.user_id));
+    'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name), '[]') from asm_delegations),
+    'invites', (select coalesce(jsonb_agg(jsonb_build_object('email', x.email, 'delegationId', x.delegation_id, 'role', x.role, 'name', p.name)
+        order by g.name, x.role), '[]')
+      from asm_invites x join asm_delegations g on g.id = x.delegation_id
+      left join auth.users u on lower(u.email) = x.email left join asm_profiles p on p.user_id = u.id));
 end $$;
 
 create or replace function public.asm_create_delegation(p_name text)
@@ -329,31 +338,40 @@ declare v_name text := asm_text(p_name, 'Nom de la délégation', 60);
 begin
   perform asm_who('bureau');
   if exists (select 1 from asm_delegations where name = v_name) then raise exception 'Cette délégation existe déjà.'; end if;
-  insert into asm_delegations (name, code) values (v_name, asm_code());
+  insert into asm_delegations (name) values (v_name);
 end $$;
 
-create or replace function public.asm_new_code(p_delegation bigint)
-returns void language plpgsql security definer set search_path = public as $$
-begin
-  perform asm_who('bureau');
-  update asm_delegations set code = asm_code() where id = p_delegation;
-end $$;
+drop function if exists public.asm_new_code(bigint);
+drop function if exists public.asm_set_member(uuid, bigint, text);
 
--- Le siège demandé est occupé : les deux membres échangent leurs places.
-create or replace function public.asm_set_member(p_user uuid, p_delegation bigint, p_role text)
+-- Autorise une adresse sur un siège, ou change le siège d’une adresse déjà autorisée.
+create or replace function public.asm_allow(p_email text, p_delegation bigint, p_role text)
 returns void language plpgsql security definer set search_path = public as $$
-declare t public.asm_profiles; v_other uuid;
+declare v_email text := lower(asm_text(p_email, 'Adresse e-mail', 200)); v_user uuid;
 begin
   perform asm_who('bureau');
-  select * into t from asm_profiles where user_id = p_user for update;
-  if not found then raise exception 'Membre introuvable.'; end if;
-  if t.role = 'bureau' then raise exception 'Un compte du Bureau ne se modifie pas ici.'; end if;
+  if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'Adresse e-mail invalide.'; end if;
   if p_role is null or p_role not in ('porte-parole','emissaire','juriste') then raise exception 'Rôle invalide.'; end if;
   if not exists (select 1 from asm_delegations where id = p_delegation) then raise exception 'Délégation introuvable.'; end if;
-  select user_id into v_other from asm_profiles where delegation_id = p_delegation and role = p_role and user_id <> p_user for update;
-  if v_other is not null then update asm_profiles set delegation_id = null where user_id = v_other; end if;
-  update asm_profiles set delegation_id = p_delegation, role = p_role where user_id = p_user;
-  if v_other is not null then update asm_profiles set delegation_id = t.delegation_id, role = t.role where user_id = v_other; end if;
+  select p.user_id into v_user from asm_profiles p join auth.users u on u.id = p.user_id where lower(u.email) = v_email;
+  if exists (select 1 from asm_profiles where user_id = v_user and role = 'bureau') then
+    raise exception 'Cette adresse est celle d’un compte du Bureau.';
+  end if;
+  if exists (select 1 from asm_invites where delegation_id = p_delegation and role = p_role and email <> v_email) then
+    raise exception 'Ce siège est déjà attribué : retirez d’abord son titulaire.';
+  end if;
+  insert into asm_invites values (v_email, p_delegation, p_role)
+    on conflict (email) do update set delegation_id = excluded.delegation_id, role = excluded.role;
+  update asm_profiles set delegation_id = p_delegation, role = p_role where user_id = v_user;
+end $$;
+
+-- L’accès est coupé aussitôt ; les textes déjà publiés restent, sans nom.
+create or replace function public.asm_revoke(p_email text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform asm_who('bureau');
+  delete from asm_invites where email = lower(p_email);
+  delete from asm_profiles p using auth.users u where u.id = p.user_id and lower(u.email) = lower(p_email) and p.role <> 'bureau';
 end $$;
 
 -- ---- Actualité et prises de position ----

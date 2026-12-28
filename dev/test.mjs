@@ -16,35 +16,45 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   const ok = async (...args) => { const r = await rpc(...args); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; };
   const refused = async (pattern, ...args) => { const r = await rpc(...args); assert.equal(r.status, 400); assert.match(r.data.message, pattern); };
   const signup = async (name) => (await post('/auth/v1/signup', { email: `${name}@ex.test`, password: 'mot-de-passe-de-test' })).data.access_token;
-  const join = async (name, code, p_role = null) => {
-    const token = await signup(name);
-    const r = await ok(token, 'join', { p_name: name, p_code: code, p_role });
-    assert.equal(r.error, undefined);
-    return token;
-  };
+  const enter = (token, p_name, p_code = '') => ok(token, 'join', { p_name, p_code });
 
   const bureauCode = (await db.query("select value from asm_settings where key = 'bureau_code'")).rows[0].value;
   const intrus = await signup('intrus');
   assert.equal((await ok(intrus, 'me')).user, null);
-  for (let i = 0; i < 10; i++) assert.match((await ok(intrus, 'join', { p_name: 'x', p_code: 'FAUX', p_role: 'juriste' })).error, /inconnu/);
-  assert.match((await ok(intrus, 'join', { p_name: 'x', p_code: bureauCode, p_role: null })).error, /Trop de tentatives/);
+  assert.match((await enter(intrus, 'x')).error, /pas autorisée/);
+  for (let i = 0; i < 10; i++) assert.match((await enter(intrus, 'x', 'FAUX')).error, /inconnu/);
+  assert.match((await enter(intrus, 'x', bureauCode)).error, /Trop de tentatives/);
   await refused(/membres/, intrus, 'documents_list');
   await refused(/permission denied/, null, 'me');
   await refused(/permission denied/, intrus, 'who', { p_kind: 'membre' });
 
-  const bureau = await join('bureau', bureauCode);
+  const bureau = await signup('bureau');
+  assert.equal((await enter(bureau, 'bureau', bureauCode)).error, undefined);
   for (const p_name of ['France', 'Italie', 'Pologne']) await ok(bureau, 'create_delegation', { p_name });
   const [fr, it, pl] = (await ok(bureau, 'admin')).delegations;
-  const chefFr = await join('cheffr', fr.code, 'porte-parole');
-  const delFr = await join('delfr', fr.code, 'emissaire');
-  const extra = await signup('extra');
-  assert.match((await ok(extra, 'join', { p_name: 'x', p_code: fr.code, p_role: 'emissaire' })).error, /déjà pris/);
-  const thirdFr = await join('thirdfr', fr.code, 'juriste');
-  assert.match((await ok(extra, 'join', { p_name: 'x', p_code: fr.code, p_role: 'juriste' })).error, /complet/);
-  const chefIt = await join('chefit', it.code, 'juriste');
-  const delIt = await join('delit', it.code, 'emissaire');
-  const chefPl = await join('chefpl', pl.code, 'porte-parole');
+  const allow = (name, d, p_role) => ok(bureau, 'allow', { p_email: `${name.toUpperCase()}@ex.test`, p_delegation: d.id, p_role });
+  const join = async (name, d, role) => {
+    await allow(name, d, role);
+    const token = await signup(name);
+    assert.equal((await enter(token, name)).error, undefined);
+    return token;
+  };
+  const chefFr = await join('cheffr', fr, 'porte-parole');
+  const delFr = await join('delfr', fr, 'emissaire');
+  const thirdFr = await join('thirdfr', fr, 'juriste');
+  await refused(/déjà attribué/, bureau, 'allow', { p_email: 'intrus@ex.test', p_delegation: fr.id, p_role: 'juriste' });
+  const chefIt = await join('chefit', it, 'juriste');
+  const delIt = await join('delit', it, 'emissaire');
+  const chefPl = await join('chefpl', pl, 'porte-parole');
   await refused(/Bureau/, chefFr, 'admin');
+  await refused(/Bureau/, chefFr, 'allow', { p_email: 'ami@ex.test', p_delegation: pl.id, p_role: 'juriste' });
+  await refused(/Bureau/, chefFr, 'revoke', { p_email: 'chefpl@ex.test' });
+
+  // Une adresse autorisée mais non confirmée ne donne rien.
+  await allow('lent', pl, 'emissaire');
+  const lent = await signup('lent');
+  await db.query("update auth.users set email_confirmed_at = null where email = 'lent@ex.test'");
+  assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
   for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions']) {
@@ -89,12 +99,9 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.equal((await news()).positions[0].stance, 'condamne');
   await refused(/déjà adoptée/, thirdFr, 'propose', { p_news: id, p_stance: 'salue', p_body: 'x' });
 
-  // Le Bureau échange deux sièges.
-  const users = (await ok(bureau, 'admin')).users;
-  await ok(bureau, 'set_member', { p_user: users.find((u) => u.name === 'cheffr').id, p_delegation: it.id, p_role: 'juriste' });
-  assert.equal((await ok(chefIt, 'me')).user.delegationId, fr.id);
-  assert.equal((await ok(chefFr, 'me')).user.delegationId, it.id);
-  await ok(bureau, 'set_member', { p_user: users.find((u) => u.name === 'cheffr').id, p_delegation: fr.id, p_role: 'porte-parole' });
+  // Le Bureau change un membre de siège.
+  await allow('chefpl', pl, 'juriste');
+  assert.equal((await ok(chefPl, 'me')).user.role, 'juriste');
 
   await ok(chefFr, 'send_message', { p_other: it.id, p_body: 'Secret' });
   assert.equal((await ok(chefIt, 'messages_list', { p_other: fr.id })).length, 1);
@@ -115,6 +122,11 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   await refused(/introuvable/, chefIt, 'resource_file', { p_id: note.id });
   assert.equal((await ok(chefFr, 'resource_file', { p_id: note.id })).data, 'Ym9uam91cg==');
   await refused(/http/, delFr, 'add_resource', { ...resource, p_url: 'javascript:alert(1)', p_file_name: null, p_file_data: null });
+
+  // Retirer l'accès coupe tout de suite, sans effacer les décisions prises.
+  await ok(bureau, 'revoke', { p_email: 'delfr@ex.test' });
+  await refused(/membres/, delFr, 'documents_list');
+  assert.match((await enter(delFr, 'delfr')).error, /pas autorisée/);
 
   await ok(chefFr, 'delete_account');
   assert.equal((await party(bureau, 'France')).decision, 'signe');
