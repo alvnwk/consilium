@@ -63,7 +63,7 @@ th, td { text-align: left; padding: 10px 10px 10px 0; border-bottom: 1px solid v
 .member { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 #toast { position: fixed; z-index: 40; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f1f3b; color: #fff; padding: 12px 20px; border-left: 3px solid var(--gold); max-width: calc(100% - 32px); }
 .sub-nav { background: var(--tint); border-bottom: 1px solid var(--line); }
-.sub-nav-inner { max-width: calc(var(--max) + 48px); margin: 0 auto; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; }
+.sub-nav-inner { max-width: calc(var(--max) + 48px); margin: 0 auto; padding: 0 36px 0 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 28px; }
 .sub-nav a { padding: 13px 0; border-bottom: 2px solid transparent; color: var(--heading); font-size: 15px; font-weight: 500; }
 .sub-nav a[aria-current] { font-weight: 700; border-bottom-color: var(--gold); }
 .sub-nav-label { color: var(--gold-ink); font-size: 14px; font-weight: 700; }
