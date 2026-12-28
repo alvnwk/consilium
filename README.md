@@ -61,7 +61,7 @@ puis inscrire l'adresse de chaque membre avec sa délégation et son rôle. Seul
 
 ## Règles
 
-Trois rôles (Porte-parole, Émissaire, Juriste), **mêmes droits**.
+Trois rôles de même rang (Conseiller politique, Conseiller diplomatique, Conseiller juridique), **mêmes droits**.
 
 - **Signer ou refuser** un document : chaque membre vote ; deux voix identiques engagent la délégation, définitivement.
 - **Prendre position** sur un dossier : un membre propose, un deuxième approuve ; la position devient publique, sans nom de membre.

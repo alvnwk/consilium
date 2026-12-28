@@ -25,8 +25,8 @@ export async function seed(db, url) {
     const [first, other] = [`${d.name.toLowerCase()}@demo.test`, `${d.name.toLowerCase()}2@demo.test`];
     await rpc(bureau, 'allow', { p_email: first, p_delegation: d.id, p_role: 'porte-parole' });
     await rpc(bureau, 'allow', { p_email: other, p_delegation: d.id, p_role: 'juriste' });
-    chefs[d.name] = await register(first, `Porte-parole ${d.name}`);
-    second[d.name] = await register(other, `Juriste ${d.name}`);
+    chefs[d.name] = await register(first, `Conseiller politique ${d.name}`);
+    second[d.name] = await register(other, `Conseiller juridique ${d.name}`);
   }
   const id = (name) => delegations.find((d) => d.name === name).id;
 

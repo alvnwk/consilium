@@ -27,11 +27,11 @@ function toast(message) {
 }
 
 const when = (at) => new Date(at).toLocaleString(LANG === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const ROLES = { bureau: t('Bureau'), 'porte-parole': t('Porte-parole'), emissaire: t('Émissaire'), juriste: t('Juriste') };
+const ROLES = { bureau: t('Bureau'), 'porte-parole': t('Conseiller politique'), emissaire: t('Conseiller diplomatique'), juriste: t('Conseiller juridique') };
 const SEATS = [
-  ['porte-parole', t('Porte-parole'), t('Porte la voix de la délégation dans les débats et formule les déclarations.')],
-  ['emissaire', t('Émissaire'), t('Tient le lien avec les autres délégations : contacts, alliances, compromis.')],
-  ['juriste', t('Juriste'), t('Étudie les textes soumis à la signature et vérifie leur solidité en droit.')],
+  ['porte-parole', t('Conseiller politique'), t('Porte la voix de la délégation dans les débats et formule les déclarations.')],
+  ['emissaire', t('Conseiller diplomatique'), t('Tient le lien avec les autres délégations : contacts, alliances, compromis.')],
+  ['juriste', t('Conseiller juridique'), t('Étudie les textes soumis à la signature et vérifie leur solidité en droit.')],
 ];
 const POSITIONS = { salue: t('Salue'), deplore: t('Déplore'), condamne: t('Condamne'), inquiete: t('S’inquiète de'), 'prend-acte': t('Prend acte de') };
 const seatOptions = () => SEATS.map(([v, label]) => [v, label]);
