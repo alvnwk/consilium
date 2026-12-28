@@ -700,7 +700,7 @@ async function accessView() {
   ];
 }
 
-const VIEWS = { cour: courtView, indicateurs: indicatorsView, pays: countriesView, application: appView, traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
+const VIEWS = { crises: crisesView, renseignement: intelView, cour: courtView, indicateurs: indicatorsView, pays: countriesView, application: appView, traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
 const PUBLIC = ['', 'indicateurs', 'pays', 'application', 'actualite', 'carte', 'journal', 'aide', 'mentions', 'confidentialite'];
 let turn = 0;
 
@@ -713,13 +713,13 @@ function menu(section) {
     count > 0 && h('span', { class: 'badge' }, String(count)));
   const band = (node, inner, shown, name, links) => {
     node.hidden = !shown;
-    inner.replaceChildren(...(shown ? [h('span', { class: 'sub-nav-label' }, name), ...links.map(link)] : []));
+    inner.replaceChildren(...(shown ? [h('span', { class: 'sub-nav-label' }, name), ...links.filter(Boolean).map(link)] : []));
   };
   nav.replaceChildren(...[['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')], ['journal', t('Journal')], ['aide', t('Mode d’emploi')], ['application', t('Application mobile')]].map(link),
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
   const pages = [can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')], bureau && !me.user.permissions && ['logs', t('Logs et stats')], bureau && !me.user.permissions && ['saison', t('Saisons')]].filter(Boolean);
   band(subnav, subnavInner, pages.length > 0, t('Bureau'), pages);
-  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')], ['cour', t('Cour')], ['indicateurs', t('Indicateurs')], ['pays', t('Fiches pays')],
+  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')], ['cour', t('Cour')], ['crises', t('Crises')], seated && ['renseignement', t('Renseignement')], ['indicateurs', t('Indicateurs')], ['pays', t('Fiches pays')],
     ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], seated && ['alliances', t('Alliances')], ['debats', t('Débats')]].filter(Boolean));
 }
 

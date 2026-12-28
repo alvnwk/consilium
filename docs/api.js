@@ -121,6 +121,11 @@ async function api(path, body) {
     case 'team':
       if (id === 'read') return r('team_read');
       return body ? r('team_say', { p_body: body.body }) : r('team_chat');
+    case 'dilemmas':
+      if (!id) return body ? r('create_dilemma', { p_title: body.title, p_body: body.body, p_options: body.options, p_deadline: body.deadline }) : r('dilemmas_list');
+      if (sub === 'close') return r('close_dilemma', { p_dilemma: n });
+      return r('choose', { p_dilemma: n, p_option: body.option });
+    case 'intel': return body ? r('spy', { p_target: body.target }) : r('intel_list');
     case 'export': return r('export');
     case 'sanctions': return id ? r('lift_sanction', { p_document: n }) : r('create_sanction', { p_target: Number(body.target), p_type: body.type, p_days: Number(body.days), p_reason: body.reason, p_deadline: body.deadline });
     case 'cases':

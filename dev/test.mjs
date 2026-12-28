@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons', 'asm_cases', 'asm_adjustments', 'asm_push_subs', 'asm_team_messages']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons', 'asm_cases', 'asm_adjustments', 'asm_push_subs', 'asm_team_messages', 'asm_dilemmas', 'asm_choices', 'asm_intel']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -356,4 +356,26 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.equal((await ok(pl2, 'dashboard')).team, 0);
   assert.equal((await ok(chefPl, 'dashboard')).team, 0, 'ses propres messages');
   assert.ok(!(await ok(gr1, 'team_chat')).some((m) => m.body === 'Entre nous seulement'));
+
+  // Crise à choix : deux voix, effets cachés puis appliqués à la clôture.
+  const options = [{ label: 'Aider', economie: -10, reputation: 10 }, { label: 'Ignorer', reputation: -5 }];
+  const dilemma = (await ok(bureau, 'create_dilemma', { p_title: 'Réfugiés', p_body: 'Que faire ?', p_options: options })).id;
+  const before = await score(gr.id);
+  assert.equal((await ok(gr1, 'dashboard')).dilemmas.length, 1);
+  await ok(gr1, 'choose', { p_dilemma: dilemma, p_option: 0 });
+  await ok(gr2, 'choose', { p_dilemma: dilemma, p_option: 0 });
+  assert.equal((await ok(gr1, 'dilemmas_list'))[0].options[0].economie, undefined);
+  assert.equal((await score(gr.id)).economie, before.economie);
+  await ok(bureau, 'close_dilemma', { p_dilemma: dilemma });
+  assert.equal((await score(gr.id)).economie, before.economie - 10);
+  assert.equal((await ok(chefPl, 'dilemmas_list'))[0].choices.length, 1);
+
+  // Renseignement : deux voix, trois opérations.
+  for (let i = 0; i < 3; i += 1) {
+    await ok(chefPl, 'spy', { p_target: gr.id });
+    const result = await ok(pl2, 'spy', { p_target: gr.id });
+    assert.equal(typeof result.detected, 'boolean');
+  }
+  assert.equal((await ok(chefPl, 'intel_list')).left, 0);
+  await assert.rejects(ok(chefPl, 'spy', { p_target: gr.id }));
 });

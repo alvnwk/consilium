@@ -109,6 +109,17 @@ create table if not exists public.asm_push_subs (
 create table if not exists public.asm_team_messages (
   id bigint generated always as identity primary key, delegation_id bigint not null references public.asm_delegations(id) on delete cascade,
   user_id uuid references public.asm_profiles(user_id) on delete set null, body text not null, at timestamptz not null default now());
+create table if not exists public.asm_dilemmas (
+  id bigint generated always as identity primary key, title text not null, body text not null, options jsonb not null,
+  deadline timestamptz, closed boolean not null default false, at timestamptz not null default now());
+create table if not exists public.asm_choices (
+  dilemma_id bigint not null references public.asm_dilemmas(id) on delete cascade,
+  delegation_id bigint not null references public.asm_delegations(id) on delete cascade,
+  option int not null, at timestamptz not null default now(), primary key (dilemma_id, delegation_id));
+create table if not exists public.asm_intel (
+  id bigint generated always as identity primary key, spy bigint not null references public.asm_delegations(id) on delete cascade,
+  target bigint not null references public.asm_delegations(id) on delete cascade,
+  treaty_id bigint references public.asm_treaties(id) on delete set null, found boolean not null, detected boolean not null, at timestamptz not null default now());
 create table if not exists public.asm_outbox (
   id bigint generated always as identity primary key, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
   subject text not null, path text not null, at timestamptz not null default now(), sent_at timestamptz);
@@ -142,7 +153,7 @@ create table if not exists public.asm_resources (
   user_id uuid references public.asm_profiles(user_id) on delete set null, at timestamptz not null default now());
 
 do $$ declare t text; begin
-  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions','reads','logs','treaties','treaty_parties','alliance_messages','seasons','cases','adjustments','push_subs','team_messages'] loop
+  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions','reads','logs','treaties','treaty_parties','alliance_messages','seasons','cases','adjustments','push_subs','team_messages','dilemmas','choices','intel'] loop
     execute format('alter table public.asm_%s enable row level security', t);
     execute format('revoke all on public.asm_%s from anon, authenticated', t);
   end loop;
@@ -305,7 +316,7 @@ begin
   insert into asm_motions (delegation_id, action, payload, user_id) values (p.delegation_id, p_action, p_payload, p.user_id)
     on conflict (delegation_id, action, payload) do nothing;
   perform asm_notify(p.delegation_id, 'Une décision de votre délégation attend un deuxième accord',
-    case when p_action = 'amend' then '#/documents/' || (p_payload->>'document') when p_action like 'treaty-%' then '#/traites' when p_action like 'case-%' then '#/cour' else '#/alliances' end);
+    case when p_action = 'amend' then '#/documents/' || (p_payload->>'document') when p_action like 'treaty-%' then '#/traites' when p_action like 'case-%' then '#/cour' when p_action like 'dilemma-%' then '#/crises' when p_action like 'intel-%' then '#/renseignement' else '#/alliances' end);
   return false;
 end $$;
 
@@ -1071,7 +1082,8 @@ declare p public.asm_profiles := asm_who();
 begin
   return (select coalesce(jsonb_agg(asm_treaty_json(t.id) order by t.id desc), '[]') from asm_treaties t
     where exists (select 1 from asm_treaty_parties x where x.treaty_id = t.id and x.delegation_id = p.delegation_id)
-      or (t.public and t.status in ('vigueur','caduc')));
+      or (t.public and t.status in ('vigueur','caduc'))
+      or exists (select 1 from asm_intel i where i.treaty_id = t.id and i.spy = p.delegation_id));
 end $$;
 
 create or replace function public.asm_public_treaties()
@@ -1187,6 +1199,8 @@ begin
     'debates', (select coalesce(jsonb_agg(jsonb_build_object('title', d.title, 'speeches', (select coalesce(jsonb_agg(jsonb_build_object('delegation', g.name, 'stance', s.stance, 'body', s.body) order by s.id), '[]')
         from asm_speeches s left join asm_delegations g on g.id = s.delegation_id where s.debate_id = d.id)) order by d.id), '[]') from asm_debates d),
     'events', (select coalesce(jsonb_agg(jsonb_build_object('title', title, 'body', body, 'at', at) order by id), '[]') from asm_events),
+    'dilemmas', (select coalesce(jsonb_agg(jsonb_build_object('title', d.title, 'choices', (select coalesce(jsonb_agg(jsonb_build_object('name', g.name, 'choice', d.options->c.option->>'label') order by g.name), '[]')
+        from asm_choices c join asm_delegations g on g.id = c.delegation_id where c.dilemma_id = d.id)) order by d.id), '[]') from asm_dilemmas d),
     'cases', (select coalesce(jsonb_agg(asm_case_json(c.id) order by c.id), '[]') from asm_cases c join asm_treaties t on t.id = c.treaty_id where t.public and c.status <> 'saisie'),
     'indicators', asm_public_indicators() -> 'delegations');
 end $$;
@@ -1227,6 +1241,8 @@ begin
   delete from asm_events where id is not null;
   delete from asm_motions where id is not null;
   delete from asm_cases where id is not null;
+  delete from asm_intel where id is not null;
+  delete from asm_dilemmas where id is not null;
   delete from asm_adjustments where id is not null;
   delete from asm_treaties where id is not null;
   delete from asm_alliances where id is not null;
@@ -1353,6 +1369,107 @@ begin
     where p.delegation_id in (c.plaintiff, c.accused) or asm_can(p, 'votes') or (t.public and c.status <> 'saisie'));
 end $$;
 
+-- ---- Crises à choix : chaque délégation tranche à deux voix ; les effets sont révélés à la clôture ----
+create or replace function public.asm_create_dilemma(p_title text, p_body text, p_options jsonb, p_deadline timestamptz default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_id bigint; v_options jsonb := '[]'; o jsonb; e int; r int; s int;
+begin
+  perform asm_who('dossiers');
+  if p_deadline <= now() then raise exception 'La date limite doit être à venir.'; end if;
+  for o in select * from jsonb_array_elements(coalesce(p_options, '[]')) loop
+    if btrim(coalesce(o->>'label', '')) = '' then continue; end if;
+    e := coalesce((o->>'economie')::int, 0); r := coalesce((o->>'reputation')::int, 0); s := coalesce((o->>'stabilite')::int, 0);
+    if greatest(abs(e), abs(r), abs(s)) > 20 then raise exception 'Chaque effet va de -20 à +20.'; end if;
+    v_options := v_options || jsonb_build_array(jsonb_build_object('label', asm_text(o->>'label', 'Réponse', 200), 'economie', e, 'reputation', r, 'stabilite', s));
+  end loop;
+  if jsonb_array_length(v_options) not between 2 and 3 then raise exception 'Proposez deux ou trois réponses.'; end if;
+  insert into asm_dilemmas (title, body, options, deadline) values (asm_text(p_title, 'Titre', 160), asm_text(p_body, 'Situation', 2000), v_options, p_deadline) returning id into v_id;
+  perform asm_notify(null, 'Une crise attend votre choix', '#/crises');
+  return jsonb_build_object('id', v_id);
+end $$;
+
+create or replace function public.asm_close_dilemma(p_dilemma bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform asm_who('dossiers');
+  update asm_dilemmas set closed = true where id = p_dilemma;
+end $$;
+
+create or replace function public.asm_choose(p_dilemma bigint, p_option int)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation'); d public.asm_dilemmas;
+begin
+  select * into d from asm_dilemmas where id = p_dilemma for share;
+  if d.id is null or d.closed or coalesce(d.deadline < now(), false) then raise exception 'Cette crise est close.'; end if;
+  if p_option is null or p_option < 0 or p_option >= jsonb_array_length(d.options) then raise exception 'Réponse inconnue.'; end if;
+  if exists (select 1 from asm_choices where dilemma_id = p_dilemma and delegation_id = p.delegation_id) then raise exception 'Votre délégation a déjà choisi.'; end if;
+  if not asm_agreed(p, 'dilemma-choose', jsonb_build_object('dilemma', p_dilemma, 'option', p_option)) then return jsonb_build_object('pending', true); end if;
+  insert into asm_choices (dilemma_id, delegation_id, option) values (p_dilemma, p.delegation_id, p_option) on conflict do nothing;
+  return jsonb_build_object('pending', false);
+end $$;
+
+-- Tant que la crise est ouverte, chacun ne voit que son choix, sans les effets.
+create or replace function public.asm_dilemmas_list()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who();
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'title', d.title, 'body', d.body, 'deadline', d.deadline, 'closed', x.over,
+      'mine', (select option from asm_choices c where c.dilemma_id = d.id and c.delegation_id = p.delegation_id),
+      'options', (select jsonb_agg(case when x.over or asm_can(p, 'dossiers') and p.delegation_id is null then o.value else jsonb_build_object('label', o.value->>'label') end order by o.n)
+        from jsonb_array_elements(d.options) with ordinality o(value, n)),
+      'choices', case when x.over then (select coalesce(jsonb_agg(jsonb_build_object('name', g.name, 'delegationId', g.id, 'option', c.option) order by g.name), '[]')
+        from asm_choices c join asm_delegations g on g.id = c.delegation_id where c.dilemma_id = d.id) end
+    ) order by d.id desc), '[]')
+    from asm_dilemmas d cross join lateral (select d.closed or coalesce(d.deadline < now(), false) as over) x);
+end $$;
+
+-- Somme des effets des crises closes sur un indicateur.
+create or replace function public.asm_dilemma_effect(p_delegation bigint, p_indicator text)
+returns int language sql stable security definer set search_path = public as $$
+  select coalesce(sum((d.options->c.option->>p_indicator)::int), 0)::int
+  from asm_choices c join asm_dilemmas d on d.id = c.dilemma_id
+  where c.delegation_id = p_delegation and (d.closed or coalesce(d.deadline < now(), false))
+$$;
+
+-- ---- Renseignement : trois opérations par saison pour découvrir un traité secret ----
+create or replace function public.asm_spy(p_target bigint)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation'); v_treaty bigint; v_found boolean; v_detected boolean;
+begin
+  if p_target = p.delegation_id or not exists (select 1 from asm_delegations where id = p_target) then raise exception 'Cible invalide.'; end if;
+  perform pg_advisory_xact_lock(p.delegation_id);
+  if (select count(*) from asm_intel where spy = p.delegation_id) >= 3 then raise exception 'Votre délégation a utilisé ses trois opérations.'; end if;
+  if not asm_agreed(p, 'intel-spy', jsonb_build_object('target', p_target)) then return jsonb_build_object('pending', true); end if;
+  if random() < 0.6 then
+    select t.id into v_treaty from asm_treaties t
+    where not t.public and t.status in ('propose','vigueur')
+      and exists (select 1 from asm_treaty_parties x where x.treaty_id = t.id and x.delegation_id = p_target)
+      and not exists (select 1 from asm_treaty_parties x where x.treaty_id = t.id and x.delegation_id = p.delegation_id)
+      and not exists (select 1 from asm_intel i where i.spy = p.delegation_id and i.treaty_id = t.id)
+    order by random() limit 1;
+  end if;
+  v_found := v_treaty is not null;
+  v_detected := random() < 0.4;
+  insert into asm_intel (spy, target, treaty_id, found, detected) values (p.delegation_id, p_target, v_treaty, v_found, v_detected);
+  if v_detected then
+    perform asm_notify(p_target, 'Une tentative d’espionnage contre votre délégation a été découverte', '#/renseignement');
+  end if;
+  return jsonb_build_object('pending', false, 'found', v_found, 'detected', v_detected);
+end $$;
+
+create or replace function public.asm_intel_list()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  return jsonb_build_object(
+    'left', greatest(0, 3 - (select count(*) from asm_intel where spy = p.delegation_id)),
+    'operations', (select coalesce(jsonb_agg(jsonb_build_object('target', g.name, 'targetId', g.id, 'found', i.found, 'detected', i.detected, 'at', i.at,
+        'treaty', case when i.treaty_id is not null then asm_treaty_json(i.treaty_id) end) order by i.id desc), '[]')
+      from asm_intel i join asm_delegations g on g.id = i.target where i.spy = p.delegation_id),
+    'caught', (select coalesce(jsonb_agg(jsonb_build_object('spy', g.name, 'spyId', g.id, 'at', i.at) order by i.id desc), '[]')
+      from asm_intel i join asm_delegations g on g.id = i.spy where i.target = p.delegation_id and i.detected));
+end $$;
+
 -- ---- Indicateurs par pays : calculés à partir des seuls faits publics, ajustables par le Bureau ----
 create or replace function public.asm_public_indicators()
 returns jsonb language sql stable security definer set search_path = public as $$
@@ -1362,6 +1479,7 @@ returns jsonb language sql stable security definer set search_path = public as $
       (select count(*) from asm_treaty_parties x join asm_treaties t on t.id = x.treaty_id where x.delegation_id = g.id and x.status = 'retire' and t.public and t.effective_at is not null) as withdrawals,
       (select count(*) from asm_cases c join asm_treaties t on t.id = c.treaty_id where c.accused = g.id and c.status = 'violation' and t.public) as violations,
       (select count(*) from asm_positions x where x.delegation_id = g.id and x.adopted_at is not null) as positions,
+      (select count(*) from asm_intel i where i.spy = g.id and i.detected) as caught,
       (select count(*) from asm_alliance_members m where m.delegation_id = g.id and m.shown) as alliances,
       asm_sanctioned(g.id, 'embargo')::int as embargo, asm_sanctioned(g.id, 'suspension')::int as suspension,
       (select coalesce(sum(delta), 0) from asm_adjustments a where a.delegation_id = g.id and a.indicator = 'economie') as adj_e,
@@ -1370,9 +1488,9 @@ returns jsonb language sql stable security definer set search_path = public as $
     from asm_delegations g)
   select jsonb_build_object(
     'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country,
-        'economie', greatest(0, least(100, 50 + least(treaties, 5) * 4 - embargo * 15 + adj_e)),
-        'reputation', greatest(0, least(100, 50 + least(positions, 5) * 2 + least(treaties, 5) * 3 - withdrawals * 8 - violations * 15 - (embargo + suspension) * 10 + adj_r)),
-        'stabilite', greatest(0, least(100, 50 + least(alliances, 5) * 3 - violations * 5 - (embargo + suspension) * 5 + adj_s))) order by name), '[]') from f),
+        'economie', greatest(0, least(100, 50 + least(treaties, 5) * 4 - embargo * 15 + asm_dilemma_effect(id, 'economie') + adj_e)),
+        'reputation', greatest(0, least(100, 50 + least(positions, 5) * 2 + least(treaties, 5) * 3 - withdrawals * 8 - violations * 15 - (embargo + suspension) * 10 - caught * 5 + asm_dilemma_effect(id, 'reputation') + adj_r)),
+        'stabilite', greatest(0, least(100, 50 + least(alliances, 5) * 3 - violations * 5 - (embargo + suspension) * 5 + asm_dilemma_effect(id, 'stabilite') + adj_s))) order by name), '[]') from f),
     'adjustments', (select coalesce(jsonb_agg(jsonb_build_object('name', g.name, 'indicator', a.indicator, 'delta', a.delta, 'reason', a.reason, 'at', a.at) order by a.id desc), '[]')
       from (select * from asm_adjustments order by id desc limit 20) a join asm_delegations g on g.id = a.delegation_id))
 $$;
@@ -1462,6 +1580,8 @@ begin
       from asm_alliance_members m join asm_alliances a on a.id = m.alliance_id where m.delegation_id = p.delegation_id and m.status = 'invitee'),
     'treaties', (select coalesce(jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title) order by t.id), '[]')
       from asm_treaty_parties x join asm_treaties t on t.id = x.treaty_id where x.delegation_id = p.delegation_id and x.status = 'attente' and t.status = 'propose'),
+    'dilemmas', (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'title', d.title) order by d.id), '[]') from asm_dilemmas d
+      where not d.closed and not coalesce(d.deadline < now(), false) and not exists (select 1 from asm_choices c where c.dilemma_id = d.id and c.delegation_id = p.delegation_id)),
     'team', (select count(*) from asm_team_messages m where m.delegation_id = p.delegation_id and m.user_id is distinct from p.user_id
       and m.id > coalesce((select last_id from asm_reads r where r.user_id = p.user_id and r.other_id = p.delegation_id), 0)),
     'messages', (select coalesce(jsonb_agg(jsonb_build_object('fromId', g.id, 'name', g.name, 'count', c.n) order by g.name), '[]')
@@ -1485,7 +1605,7 @@ do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'asm\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if f.proname not in ('asm_code', 'asm_text', 'asm_who', 'asm_can', 'asm_seat', 'asm_apply', 'asm_notify', 'asm_agreed', 'asm_outcome', 'asm_treaty_json', 'asm_sanctions', 'asm_sanctioned', 'asm_case_json', 'asm_notify_bureau') and f.proname not like 'asm\_trg\_%' then
+    if f.proname not in ('asm_code', 'asm_text', 'asm_who', 'asm_can', 'asm_seat', 'asm_apply', 'asm_notify', 'asm_agreed', 'asm_outcome', 'asm_treaty_json', 'asm_sanctions', 'asm_sanctioned', 'asm_case_json', 'asm_notify_bureau', 'asm_dilemma_effect') and f.proname not like 'asm\_trg\_%' then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
     if f.proname in ('asm_public_news', 'asm_public_map', 'asm_public_events', 'asm_public_alliances', 'asm_public_journal', 'asm_public_treaties', 'asm_public_sanctions', 'asm_public_indicators', 'asm_outbox_take', 'asm_push_gone') then execute format('grant execute on function %s to anon', f.sig); end if;

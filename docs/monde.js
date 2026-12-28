@@ -73,6 +73,77 @@ async function courtView() {
   ];
 }
 
+// ---- Crises à choix ----
+const effects = (o) => Object.entries(INDICATORS).filter(([k]) => o[k]).map(([k, label]) => `${label} ${o[k] > 0 ? '+' : ''}${o[k]}`).join(' · ') || t('Sans effet');
+
+function dilemmaForm() {
+  const option = (i) => h('fieldset', {}, h('legend', {}, t('Réponse {n}', { n: i })),
+    field(t('Ce que fait la délégation'), input(`label${i}`, { maxlength: 200, required: i < 3 })),
+    Object.entries(INDICATORS).map(([k, label]) => field(t('{i} (de -20 à +20)', { i: label }), input(`${k}${i}`, { type: 'number', min: -20, max: 20, value: 0 }))));
+  return h('details', { class: 'card' }, h('summary', {}, t('Lancer une crise à choix')), form(t('Lancer'), [
+    field(t('Titre'), input('title', { required: true, maxlength: 160 })),
+    field(t('Situation'), area('body', { required: true, maxlength: 2000 })),
+    option(1), option(2), option(3), deadlineInput(),
+  ], async (data) => {
+    const options = [1, 2, 3].map((i) => ({ label: data.get(`label${i}`).trim(), economie: Number(data.get(`economie${i}`)), reputation: Number(data.get(`reputation${i}`)), stabilite: Number(data.get(`stabilite${i}`)) }));
+    await api('dilemmas', { title: data.get('title'), body: data.get('body'), options, deadline: instant(data.get('deadline')) });
+    await render();
+    toast(t('Crise lancée.'));
+  }));
+}
+
+async function crisesView() {
+  const heading = title(t('Crises'), t('Une situation, plusieurs réponses : chaque choix a ses conséquences.'));
+  const list = await api('dilemmas').catch(() => null);
+  if (!list) return [heading, empty(t('Les crises à choix ne sont pas encore disponibles.'))];
+  const seat = me.user.delegationId;
+  const motions = seat ? (await api('motions')).filter((x) => x.action === 'dilemma-choose') : [];
+  const label = (x) => list.find((d) => d.id === x.dilemma)?.options[x.option]?.label || '';
+  return [
+    heading,
+    motionList(motions, ({ payload }) => t('choisir « {n} »', { n: label(payload) })),
+    can('dossiers') && dilemmaForm(),
+    list.length ? list.map((d) => h('article', { class: 'card crisis' },
+      h('div', { class: 'row' }, h('span', { class: 'crisis-label' }, d.closed ? t('Crise close') : t('À vous de choisir')), countdown(d)),
+      h('h3', {}, d.title), h('p', { class: 'text' }, d.body),
+      h('ol', { class: 'options' }, d.options.map((o, i) => h('li', { class: d.mine === i ? 'chosen' : '' }, h('strong', {}, o.label),
+        o.economie !== undefined && h('div', { class: 'meta' }, effects(o)),
+        d.mine === i && h('div', { class: 'meta' }, t('Choix de votre délégation')),
+        d.closed && h('div', { class: 'meta' }, d.choices.filter((c) => c.option === i).map((c) => `${flag(delegationById(c.delegationId))} ${c.name}`).join(', ')),
+        !d.closed && seat && d.mine == null && action(t('Choisir cette réponse'), async () => { await decide(`dilemmas/${d.id}/choose`, { option: i }); await render(); }, 'ghost')))),
+      !d.closed && h('p', { class: 'meta' }, t('Le choix demande deux membres sur trois et il est définitif. Les effets sont révélés à la clôture.')),
+      !d.closed && can('dossiers') && action(t('Clore la crise'), async () => { if (confirm(t('Clore cette crise et révéler les effets ?'))) { await api(`dilemmas/${d.id}/close`, {}); await render(); } }, 'link')))
+      : empty(t('Aucune crise à choix pour le moment.')),
+  ];
+}
+
+// ---- Renseignement ----
+async function intelView() {
+  const heading = title(t('Renseignement'), t('Trois opérations par saison pour découvrir les traités secrets des autres.'));
+  if (!me.user.delegationId) return [heading, empty(t('Le renseignement est réservé aux délégations.'))];
+  const data = await api('intel').catch(() => null);
+  if (!data) return [heading, empty(t('Le renseignement n’est pas encore disponible.'))];
+  const motions = (await api('motions')).filter((x) => x.action === 'intel-spy');
+  const others = me.delegations.filter((d) => d.id !== me.user.delegationId);
+  const outcome = (o) => `${o.found ? t('Un traité secret a été découvert.') : t('Rien n’a été trouvé.')} ${o.detected ? t('L’opération a été repérée.') : t('Personne ne l’a remarquée.')}`;
+  return [
+    heading,
+    motionList(motions, ({ payload }) => t('espionner {d}', { d: delegationById(payload.target)?.name || '' })),
+    h('section', { class: 'card' }, h('h2', {}, t('Opérations restantes : {n}', { n: data.left })),
+      h('p', { class: 'meta' }, t('Environ six chances sur dix de trouver un traité secret, s’il y en a un, et quatre sur dix d’être repéré : votre réputation perd alors 5 points.')),
+      data.left > 0 && others.length > 0 && form(t('Lancer l’opération'), [field(t('Délégation visée'), select('target', others.map((d) => [d.id, d.name])))], async (f) => {
+        const result = await decide('intel', { target: Number(f.get('target')) });
+        await render();
+        if (!result?.pending) toast(outcome(result));
+      })),
+    data.caught.length > 0 && h('section', { class: 'card crisis' }, h('h2', {}, t('Espions démasqués')), h('ul', { class: 'votes' }, data.caught.map((c) => h('li', {}, `${flag(delegationById(c.spyId))} ${c.spy}`, h('div', { class: 'meta' }, when(c.at)))))),
+    h('h2', {}, t('Vos opérations')),
+    data.operations.length ? data.operations.map((o) => h('article', { class: 'card' }, h('h3', {}, `${flag(delegationById(o.targetId))} ${o.target}`), h('p', {}, outcome(o)), h('div', { class: 'meta' }, when(o.at)),
+      o.treaty && h('details', {}, h('summary', {}, t('Lire le document intercepté')), treatyDocument(o.treaty))))
+      : empty(t('Aucune opération.')),
+  ];
+}
+
 // ---- Indicateurs ----
 const INDICATORS = { economie: t('Économie'), reputation: t('Réputation'), stabilite: t('Stabilité') };
 async function indicatorsView() {
@@ -101,6 +172,8 @@ async function indicatorsView() {
       h('li', {}, t('Économie : +4 par traité public en vigueur, −15 sous embargo.')),
       h('li', {}, t('Réputation : +2 par position adoptée, +3 par traité, −8 par retrait, −15 par violation constatée, −10 par sanction.')),
       h('li', {}, t('Stabilité : +3 par alliance affichée, −5 par violation, −5 par sanction.')),
+      h('li', {}, t('Crises à choix : les effets de la réponse choisie, une fois la crise close.')),
+      h('li', {}, t('Espionnage repéré : −5 en réputation.')),
       h('li', {}, t('Le Bureau peut ajuster un indicateur, en donnant sa raison.')))),
     data.adjustments.length > 0 && h('section', { class: 'card' }, h('h2', {}, t('Ajustements du Bureau')), h('ul', { class: 'votes' }, data.adjustments.map((a) => h('li', {},
       `${a.name} · ${INDICATORS[a.indicator]} ${a.delta > 0 ? '+' : ''}${a.delta} : ${a.reason}`, h('div', { class: 'meta' }, when(a.at)))))),

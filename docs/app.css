@@ -150,3 +150,10 @@ table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(-
 .gauge.high { background: #2e7d4f; }
 .countries { columns: 4 170px; padding: 0; list-style: none; }
 .countries li { padding: 3px 0; break-inside: avoid; }
+.toc ol { columns: 3 200px; margin: 10px 0 0; }
+.toc li { break-inside: avoid; padding: 2px 0; }
+.legal-copy h2[id] { scroll-margin-top: 130px; }
+.options li { margin: 10px 0; padding: 4px 0 4px 6px; }
+.options li.chosen { border-left: 3px solid var(--gold); padding-left: 10px; }
+.toc button { padding: 2px 0; border: 0; background: none; color: var(--heading); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; cursor: pointer; }
+.options button { display: block; margin-top: 6px; }
