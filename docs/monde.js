@@ -11,7 +11,7 @@ function sanctionList(sanctions) {
 function sanctionForm() {
   return me.delegations.length > 1 && h('details', { class: 'card' }, h('summary', {}, t('Proposer une sanction')),
     h('p', { class: 'meta' }, t('Ouvre un vote à la majorité qualifiée (deux tiers), sans la délégation visée. Un embargo lui interdit tout nouveau traité ; une suspension l’empêche de voter.')),
-    form(t('Mettre aux voix'), [
+    withExample(form(t('Mettre aux voix'), [
       field(t('Délégation visée'), select('target', me.delegations.map((d) => [d.id, d.name]))),
       field(t('Sanction'), select('type', Object.entries(SANCTIONS))),
       field(t('Durée en jours'), input('days', { type: 'number', required: true, min: 1, max: 365, value: 14 })),
@@ -20,7 +20,7 @@ function sanctionForm() {
     ], async (data) => {
       const { id } = await api('sanctions', { ...Object.fromEntries(data), deadline: instant(data.get('deadline')) });
       location.hash = `#/votes/${id}`;
-    }));
+    }), { type: Object.keys(SANCTIONS)[0], days: 14, reason: t('Non-respect répété d’un traité en vigueur malgré les demandes des autres Parties.') }));
 }
 
 // ---- Cour de justice ----
@@ -31,13 +31,13 @@ function reportForm(treaty) {
   const others = treaty.parties.filter((p) => p.status === 'signe' && p.delegationId !== me.user.delegationId);
   return others.length > 0 && h('details', { class: 'card' }, h('summary', {}, t('Signaler une violation au Bureau')),
     h('p', { class: 'meta' }, t('Deux membres de votre délégation doivent être d’accord. Le Bureau lira le traité, même secret, et statuera.')),
-    form(t('Saisir le Bureau'), [
+    withExample(form(t('Saisir le Bureau'), [
       field(t('Délégation mise en cause'), select('accused', others.map((p) => [p.delegationId, p.name]))),
       field(t('Faits reprochés'), area('facts', { required: true, maxlength: 4000, rows: 5 })),
     ], async (data) => {
       await decide('cases', { treaty: treaty.id, accused: Number(data.get('accused')), facts: data.get('facts').trim() });
       await render();
-    }));
+    }), { facts: t('L’article 3 du traité prévoit des échanges chaque semestre. La Partie mise en cause les a suspendus sans préavis ni explication.') }));
 }
 
 async function courtView() {
@@ -80,7 +80,7 @@ function dilemmaForm() {
   const option = (i) => h('fieldset', {}, h('legend', {}, t('Réponse {n}', { n: i })),
     field(t('Ce que fait la délégation'), input(`label${i}`, { maxlength: 200, required: i < 3 })),
     Object.entries(INDICATORS).map(([k, label]) => field(t('{i} (de -20 à +20)', { i: label }), input(`${k}${i}`, { type: 'number', min: -20, max: 20, value: 0 }))));
-  return h('details', { class: 'card' }, h('summary', {}, t('Lancer une crise à choix')), form(t('Lancer'), [
+  return h('details', { class: 'card' }, h('summary', {}, t('Lancer une crise à choix')), withExample(form(t('Lancer'), [
     field(t('Titre'), input('title', { required: true, maxlength: 160 })),
     field(t('Situation'), area('body', { required: true, maxlength: 2000 })),
     option(1), option(2), option(3), deadlineInput(),
@@ -89,7 +89,7 @@ function dilemmaForm() {
     await api('dilemmas', { title: data.get('title'), body: data.get('body'), options, deadline: instant(data.get('deadline')) });
     await render();
     toast(t('Crise lancée.'));
-  }));
+  }), { title: t('Afflux de réfugiés aux frontières'), body: t('Des milliers de personnes fuyant un conflit voisin se présentent à vos frontières. Que décide votre délégation ?'), label1: t('Les accueillir et financer des centres'), economie1: -10, reputation1: 10, label2: t('Fermer la frontière'), reputation2: -10, stabilite2: 5, label3: t('Demander une répartition entre délégations'), economie3: -5, reputation3: 5, stabilite3: -5 }));
 }
 
 async function crisesView() {
@@ -158,12 +158,12 @@ async function indicatorsView() {
   return [
     heading,
     sanctionList(await publicData('public_sanctions')),
-    can('dossiers') && data.delegations.length > 0 && h('details', { class: 'card' }, h('summary', {}, t('Ajuster un indicateur')), form(t('Appliquer'), [
+    can('dossiers') && data.delegations.length > 0 && h('details', { class: 'card' }, h('summary', {}, t('Ajuster un indicateur')), withExample(form(t('Appliquer'), [
       field(t('Délégation'), select('delegationId', data.delegations.map((d) => [d.id, d.name]))),
       field(t('Indicateur'), select('indicator', Object.entries(INDICATORS))),
       field(t('Variation (de -50 à +50)'), input('delta', { type: 'number', required: true, min: -50, max: 50 })),
       field(t('Raison (publique)'), input('reason', { required: true, maxlength: 300 })),
-    ], async (d) => { await api('adjustments', Object.fromEntries(d)); await render(); toast(t('Indicateur ajusté.')); })),
+    ], async (d) => { await api('adjustments', Object.fromEntries(d)); await render(); toast(t('Indicateur ajusté.')); }), { indicator: Object.keys(INDICATORS)[0], delta: 5, reason: t('Aide humanitaire saluée par l’Assemblée.') })),
     data.delegations.length ? h('div', { class: 'board' }, data.delegations.map((d) => h('section', { class: 'card' },
       h('h2', {}, `${flag(d)} ${d.name}`), Object.entries(INDICATORS).map(([key, label]) => gauge(d[key], label)))))
       : empty(t('Aucune délégation.')),

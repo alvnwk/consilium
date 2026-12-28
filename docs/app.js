@@ -99,6 +99,20 @@ function form(button, fields, submit) {
 
 const action = (label, run, cls = '') => h('button', { type: 'button', class: cls, onclick: async () => { try { await run(); } catch (error) { toast(error.message); } } }, label);
 
+// Un exemple à lire, et à reprendre d'un clic, au-dessus de chaque formulaire qui lance quelque chose.
+function withExample(node, values) {
+  const lines = Object.entries(values).map(([name, value]) => {
+    const control = node.elements[name];
+    const group = control.closest('fieldset')?.querySelector('legend').textContent;
+    const label = control.closest('label').querySelector('span').textContent;
+    const shown = control.tagName === 'SELECT' ? [...control.options].find((o) => o.value === String(value))?.textContent : value;
+    return h('p', { class: 'text' }, h('strong', {}, `${group ? `${group}, ` : ''}${label} : `), String(shown));
+  });
+  return [h('details', { class: 'example' }, h('summary', {}, t('Voir un exemple')), lines, action(t('Reprendre cet exemple'), () => {
+    for (const [name, value] of Object.entries(values)) node.elements[name].value = value;
+  }, 'ghost')), node];
+}
+
 // ---- Connexion, inscription, mot de passe ----
 const PASSWORD = { type: 'password', required: true, minlength: 10, autocomplete: 'new-password' };
 
@@ -258,22 +272,22 @@ async function newsView() {
           await api(`positions/${draft.id}`, { version: draft.version });
           await render();
         })),
-      h('details', {}, h('summary', {}, draft ? t('Proposer un autre texte') : t('Proposer une position')), form(t('Proposer à ma délégation'), [
+      h('details', {}, h('summary', {}, draft ? t('Proposer un autre texte') : t('Proposer une position')), withExample(form(t('Proposer à ma délégation'), [
         field(t('Ma délégation…'), select('stance', Object.entries(POSITIONS), draft?.stance)),
         field(t('Déclaration'), text),
-      ], async (data) => { await api(`news/${n.id}/position`, Object.fromEntries(data)); await render(); })));
+      ], async (data) => { await api(`news/${n.id}/position`, Object.fromEntries(data)); await render(); }), { stance: Object.keys(POSITIONS)[0], body: t('Notre délégation suit la situation avec attention, appelle à la retenue et se tient prête à contribuer à une solution négociée.') })));
   };
 
   return [
     title(t('Actualité'), t('Les dossiers ouverts aux délégations et le fil de l’actualité internationale.')),
     h('div', { class: 'columns' },
       h('section', {}, eventList(events), can('dossiers') && await eventForm(), h('h2', {}, t('À l’ordre du jour')),
-        bureau && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un dossier')), form(t('Ouvrir'), [
+        bureau && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un dossier')), withExample(form(t('Ouvrir'), [
           field(t('Titre'), input('title', { required: true, maxlength: 200 })),
           field(t('Résumé'), area('summary', { required: true, maxlength: 2000 })),
           field(t('Lien vers la source (facultatif)'), input('url', { type: 'url' })),
           field(t('Source'), input('source', { maxlength: 80 })),
-        ], (data) => openDossier(Object.fromEntries(data)))),
+        ], (data) => openDossier(Object.fromEntries(data))), { title: t('Sécurité de la navigation en mer Rouge'), summary: t('Des navires marchands sont pris pour cible. Les délégations sont invitées à prendre position sur la protection des routes maritimes.') })),
         dossiers.length ? dossiers.map((n) => h('article', { class: 'card dossier' },
           h('div', { class: 'row' }, h('span', { class: 'meta' }, when(n.at)), h('span', { class: 'tag' }, n.closed ? t('Clos') : t('Ouvert'))),
           h('h3', {}, n.title), h('p', { class: 'text' }, n.summary),
@@ -311,7 +325,7 @@ async function homeView() {
       r.canDelete && action(t('Retirer'), async () => { if (confirm(t('Retirer « {t} » ?', { t: r.title }))) { await api(`resources/${r.id}/delete`, {}); await render(); } }, 'link')),
   ));
 
-  const add = form(t('Ajouter'), [
+  const add = withExample(form(t('Ajouter'), [
     field(t('Titre'), input('title', { required: true, maxlength: 160 })),
     field(t('Description'), area('body')),
     field(t('Lien (facultatif)'), input('url', { type: 'url', placeholder: 'https://' })),
@@ -328,7 +342,7 @@ async function homeView() {
     }
     await api('resources', body);
     await render();
-  });
+  }), { title: t('Note de position sur le climat'), body: t('Nos trois priorités, nos lignes rouges et les délégations à approcher avant le vote.') });
 
   return [
     title(delegation ? `${flag(delegation)} ${t('Délégation : {d}', { d: delegation.name })}` : t('Bureau du Consilium'), `${me.user.name}, ${styleOf(me.user.role, delegation)?.title || ROLES[me.user.role]}`),
@@ -396,7 +410,7 @@ async function documentsView(id, kind = 'signature') {
   const tally = (d) => (vote ? t('{a} pour, {b} contre, {x} abstention(s), {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), x: count(d, 'abstention'), c: count(d, 'attente') })
     : t('{a} signé(s), {b} refus, {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), c: count(d, 'attente') }));
   const tallyVote = (d) => t('{a} pour, {b} contre, {x} abstention(s), {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), x: count(d, 'abstention'), c: count(d, 'attente') });
-  const newDoc = can('votes') && (me.delegations.length ? h('details', { class: 'card' }, h('summary', {}, vote ? t('Ouvrir un vote') : t('Nouveau document à signer')), form(vote ? t('Ouvrir le vote') : t('Soumettre aux délégations'), [
+  const newDoc = can('votes') && (me.delegations.length ? h('details', { class: 'card' }, h('summary', {}, vote ? t('Ouvrir un vote') : t('Nouveau document à signer')), withExample(form(vote ? t('Ouvrir le vote') : t('Soumettre aux délégations'), [
     field(t('Titre'), input('title', { required: true, maxlength: 160 })),
     field(vote ? t('Question soumise au vote') : t('Texte'), area('body', { required: true, rows: vote ? 4 : 10 })),
     h('fieldset', {}, h('legend', {}, t('Délégations concernées')), me.delegations.map((d) => h('label', { class: 'check' }, input('d', { type: 'checkbox', value: d.id, checked: true }), `${flag(d)} ${d.name}`))),
@@ -406,7 +420,7 @@ async function documentsView(id, kind = 'signature') {
   ].filter(Boolean), async (data) => {
     const { id: created } = await api('documents', { title: data.get('title'), body: data.get('body'), delegationIds: data.getAll('d'), kind, deadline: instant(data.get('deadline')), rule: data.get('rule'), veto: data.getAll('veto') });
     location.hash = `#/${page}/${created}`;
-  })) : h('p', { class: 'notice' }, h('a', { href: '#/delegations' }, t('Créez d’abord une délégation.'))));
+  }), { title: vote ? t('Résolution sur l’accès à l’eau potable') : t('Déclaration commune pour la paix'), body: vote ? t('L’Assemblée reconnaît l’accès à l’eau potable comme une priorité et invite chaque délégation à y consacrer un effort annuel. Adoptez-vous cette résolution ?') : t('Les délégations signataires s’engagent à régler leurs différends par la négociation et à renoncer à toute menace ou emploi de la force entre elles.') })) : h('p', { class: 'notice' }, h('a', { href: '#/delegations' }, t('Créez d’abord une délégation.'))));
 
   if (!id) {
     return [
@@ -550,10 +564,10 @@ async function debatesView(id) {
     const debates = await api('debates');
     return [
       title(t('Débats'), t('Les séances ouvertes par la présidence.')),
-      can('debats') && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un débat')), form(t('Ouvrir la séance'), [
+      can('debats') && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un débat')), withExample(form(t('Ouvrir la séance'), [
         field(t('Sujet'), input('title', { required: true, maxlength: 160 })),
         field(t('Présentation'), area('body', { required: true })),
-      ], async (data) => { const r = await api('debates', Object.fromEntries(data)); location.hash = `#/debats/${r.id}`; })),
+      ], async (data) => { const r = await api('debates', Object.fromEntries(data)); location.hash = `#/debats/${r.id}`; }), { title: t('Faut-il encadrer l’intelligence artificielle militaire ?'), body: t('Chaque délégation expose sa position puis répond aux autres. La séance porte sur les armes autonomes et le contrôle humain.') })),
       debates.length ? debates.map((d) => h('a', { class: 'card item', href: `#/debats/${d.id}` }, h('h3', {}, d.title),
         h('div', { class: 'row meta' }, t('{n} intervention(s)', { n: d.count }), h('span', { class: 'tag' }, d.closed ? t('Clos') : t('En séance'))))) : empty(t('Aucun débat pour le moment.')),
     ];

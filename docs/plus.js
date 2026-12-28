@@ -24,7 +24,7 @@ function eventList(events) {
 
 async function eventForm() {
   const countries = await worldMap();
-  return h('details', { class: 'card' }, h('summary', {}, t('Déclencher un événement de crise')), form(t('Déclencher'), [
+  return h('details', { class: 'card' }, h('summary', {}, t('Déclencher un événement de crise')), withExample(form(t('Déclencher'), [
     field(t('Titre'), input('title', { required: true, maxlength: 160 })),
     field(t('Situation'), area('body', { required: true, maxlength: 2000 })),
     field(t('Pays concerné'), countrySelect('country', countries)),
@@ -33,7 +33,7 @@ async function eventForm() {
     await api('events', { ...Object.fromEntries(data), deadline: instant(data.get('deadline')) });
     await render();
     toast(t('Événement déclenché.'));
-  }));
+  }), { title: t('Séisme majeur : appel à l’aide internationale'), body: t('Un séisme a frappé la capitale. Les délégations ont jusqu’à la date limite pour annoncer leur aide et ses conditions.') }));
 }
 
 // Envoie une décision de la délégation ; si elle attend un deuxième membre, on le dit.
@@ -102,8 +102,8 @@ async function alliancesView(id) {
       h('aside', {},
         h('div', { class: 'card' }, h('h2', {}, t('Nouvelle alliance')),
           h('p', { class: 'meta' }, t('Elle reste cachée tant que vous ne l’affichez pas. Toute décision demande l’accord de deux membres sur trois.')),
-          form(t('Créer'), [field(t('Nom'), input('name', { required: true, maxlength: 60 })), field(t('Couleur'), input('color', { type: 'color', value: '#b4571e' }))],
-            async (data) => { await decide('alliances', { name: data.get('name').trim(), color: data.get('color') }); await render(); })),
+          withExample(form(t('Créer'), [field(t('Nom'), input('name', { required: true, maxlength: 60 })), field(t('Couleur'), input('color', { type: 'color', value: '#b4571e' }))],
+            async (data) => { await decide('alliances', { name: data.get('name').trim(), color: data.get('color') }); await render(); }), { name: t('Union pour la Méditerranée') })),
         h('h2', {}, t('Alliances officielles')),
         others.length ? others.map((a) => h('article', { class: 'card' }, h('h3', {}, dot(a.color), a.name), names(a.members)))
           : empty(t('Aucune autre alliance affichée.')))),

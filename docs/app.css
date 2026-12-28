@@ -157,3 +157,7 @@ table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(-
 .options li.chosen { border-left: 3px solid var(--gold); padding-left: 10px; }
 .toc button { padding: 2px 0; border: 0; background: none; color: var(--heading); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--gold); text-underline-offset: 4px; cursor: pointer; }
 .options button { display: block; margin-top: 6px; }
+.example { margin: 0 0 14px; padding: 8px 12px; border-left: 3px solid var(--gold); }
+.example summary { cursor: pointer; }
+.example p { margin: 8px 0 0; }
+.example button { margin-top: 10px; }
