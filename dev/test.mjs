@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -200,4 +200,56 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   await ok(bureau, 'delete_delegation', { p_delegation: it.id });
   assert.equal((await ok(chefIt, 'me')).user, null);
   assert.ok((await ok(bureau, 'admin')).delegations.every((d) => d.id !== it.id));
+
+  // Amendements, dates limites, alliances, crises, journal et alertes (pl et la nouvelle délégation).
+  await ok(bureau, 'create_delegation', { p_name: 'Grèce' });
+  const gr = (await ok(bureau, 'admin')).delegations.find((d) => d.name === 'Grèce');
+  const gr1 = await join('gr1', gr, 'porte-parole');
+  const gr2 = await join('gr2', gr, 'juriste');
+  const pl2 = await join('pl2', pl, 'porte-parole');
+  const text = (await ok(bureau, 'create_document', { p_title: 'Pacte', p_body: 'Un an.', p_delegations: [pl.id, gr.id] })).id;
+  await refused(/à venir/, bureau, 'create_document', { p_title: 'x', p_body: 'x', p_delegations: [pl.id], p_deadline: '2020-01-01T00:00:00Z' });
+  const proposal = { p_document: text, p_body: 'Deux ans.' };
+  assert.equal((await ok(gr1, 'amend', proposal)).pending, true);
+  assert.equal((await ok(gr1, 'amend', proposal)).pending, true, 'la même personne ne compte qu’une fois');
+  assert.equal((await ok(chefPl, 'motions_list')).length, 0, 'invisible des autres délégations');
+  const amendment = (await ok(gr2, 'amend', proposal)).id;
+  assert.ok(amendment);
+  await refused(/amendement est en cours/, chefPl, 'vote', { p_document: text, p_choice: 'signe', p_reason: '' });
+  for (const token of [gr1, gr2, chefPl, pl2]) await ok(token, 'vote', { p_document: amendment, p_choice: 'signe', p_reason: '' });
+  const docs = await ok(gr1, 'documents_list');
+  assert.equal(docs.find((d) => d.id === text).body, 'Deux ans.');
+  assert.equal(docs.find((d) => d.id === amendment).adopted, true);
+
+  const both = async (a, b, name, params) => {
+    assert.equal((await ok(a, name, params)).pending, true);
+    assert.equal((await ok(b, name, params)).pending, false);
+  };
+  await ok(gr1, 'create_alliance', { p_name: 'Bloc', p_color: '#123456' });
+  assert.deepEqual(await ok(gr1, 'alliances_list'), [], 'une seule voix ne crée rien');
+  await ok(gr2, 'create_alliance', { p_name: 'Bloc', p_color: '#123456' });
+  const [alliance] = await ok(gr1, 'alliances_list');
+  await both(gr1, gr2, 'invite_alliance', { p_alliance: alliance.id, p_delegation: pl.id });
+  await refused(/introuvable/, chefPl, 'show_alliance', { p_alliance: alliance.id, p_shown: true });
+  await both(chefPl, pl2, 'answer_alliance', { p_alliance: alliance.id, p_accept: true });
+  await ok(gr1, 'show_alliance', { p_alliance: alliance.id, p_shown: true });
+  assert.deepEqual(await ok(null, 'public_alliances'), [], 'cachée tant que deux membres ne sont pas d’accord');
+  await ok(gr2, 'show_alliance', { p_alliance: alliance.id, p_shown: true });
+  assert.deepEqual((await ok(null, 'public_alliances'))[0].members.map((m) => m.name), ['Grèce']);
+  await both(gr1, gr2, 'leave_alliance', { p_alliance: alliance.id });
+  await both(chefPl, pl2, 'leave_alliance', { p_alliance: alliance.id });
+  assert.equal((await ok(gr1, 'motions_list')).length, 0);
+
+  await refused(/Bureau/, gr1, 'create_event', { p_title: 't', p_body: 'b', p_country: '', p_deadline: null });
+  await ok(bureau, 'create_event', { p_title: 'Embargo', p_body: 'Décrété.', p_country: 'CUB', p_deadline: null });
+  assert.equal((await ok(null, 'public_events'))[0].title, 'Embargo');
+  const journal = await ok(null, 'public_journal');
+  assert.ok(journal.events.length && journal.results.length);
+
+  await refused(/Jeton/, null, 'outbox_take', { p_token: 'faux' });
+  const token = (await ok(bureau, 'admin')).notifyToken;
+  const mails = await ok(null, 'outbox_take', { p_token: token });
+  assert.ok(mails.some((m) => m.email === 'gr1@ex.test'));
+  assert.deepEqual(await ok(null, 'outbox_take', { p_token: token }), [], 'chaque alerte une seule fois');
+  await ok(gr1, 'set_notify', { p_on: false });
 });

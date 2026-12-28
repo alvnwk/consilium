@@ -79,8 +79,9 @@ async function api(path, body) {
   switch (name) {
     case 'me': return r('me');
     case 'documents':
-      if (!id) return body ? r('create_document', { p_title: body.title, p_body: body.body, p_delegations: body.delegationIds.map(Number), p_kind: body.kind || 'signature' }) : r('documents_list');
+      if (!id) return body ? r('create_document', { p_title: body.title, p_body: body.body, p_delegations: body.delegationIds.map(Number), p_kind: body.kind || 'signature', p_deadline: body.deadline || null }) : r('documents_list');
       if (sub === 'close') return r('close_document', { p_document: n });
+      if (sub === 'amend') return r('amend', { p_document: n, p_body: body.body });
       return r('vote', { p_document: n, p_choice: body.choice, p_reason: body.reason });
     case 'messages': return body ? r('send_message', { p_other: n, p_body: body.body }) : r('messages_list', { p_other: n });
     case 'debates':
@@ -101,6 +102,17 @@ async function api(path, body) {
       return r('create_news', { p_title: body.title, p_summary: body.summary, p_url: body.url || '', p_source: body.source || '' });
     case 'positions': return r('approve', { p_position: n, p_version: body.version });
     case 'drafts': return r('drafts');
+    case 'events':
+      if (sub === 'close') return r('close_event', { p_event: n });
+      return r('create_event', { p_title: body.title, p_body: body.body, p_country: body.country, p_deadline: body.deadline });
+    case 'alliances':
+      if (!id) return body ? r('create_alliance', { p_name: body.name, p_color: body.color }) : r('alliances_list');
+      if (sub === 'invite') return r('invite_alliance', { p_alliance: n, p_delegation: Number(body.delegationId) });
+      if (sub === 'answer') return r('answer_alliance', { p_alliance: n, p_accept: body.accept });
+      if (sub === 'show') return r('show_alliance', { p_alliance: n, p_shown: body.shown });
+      return r('leave_alliance', { p_alliance: n });
+    case 'motions': return id ? r('drop_motion', { p_motion: n }) : r('motions_list');
+    case 'notify': return r('set_notify', { p_on: body.on });
     case 'admin': {
       if (!id) return r('admin');
       const kind = id;

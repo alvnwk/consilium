@@ -97,3 +97,20 @@ Lancez la nouvelle version de `supabase.sql` **avant** de publier le site.
 - « Accès des membres » → « Personnaliser » : le Bureau attribue à un membre un emoji, un siège, un intitulé de rôle et une couleur.
 - « Accès des membres » → « Ma place dans la simulation » : un membre du Bureau peut aussi siéger dans une délégation, en gardant ses droits.
 - « Accès des membres » → « Membres du Bureau » : nommer un membre inscrit et choisir ses droits. Retirer « tous les droits » à quelqu’un change le code du Bureau.
+
+## Dates limites, amendements, alliances, crises, journal
+
+- Date limite facultative sur les documents, votes et crises : passé ce moment, plus personne ne vote.
+- Amendements : avant toute signature, une délégation propose un texte de remplacement ; adopté s’il a plus de « pour » que de « contre ».
+- Toute décision d’une délégation (amendement, alliance) demande deux membres : le premier propose, un second approuve.
+- Alliances : cachées par défaut ; chaque délégation choisit d’afficher la sienne (carte et page publique).
+- Crises : déclenchées par le Bureau depuis « Actualité ». Journal public des sept derniers jours.
+
+## Alertes par e-mail
+
+Dans GitHub : Settings → Secrets and variables → Actions → New repository secret.
+
+- `NOTIFY_TOKEN` : affiché au Bureau dans « Accès des membres » → « Jeton des alertes e-mail ».
+- `SMTP_PASSWORD` : mot de passe de la boîte contact@escld.eu.
+
+La tâche « Alertes e-mail » envoie toutes les 15 minutes environ (GitHub peut la retarder).

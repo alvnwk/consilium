@@ -46,6 +46,33 @@ alter table public.asm_parties drop constraint if exists asm_parties_decision_ch
 alter table public.asm_parties add constraint asm_parties_decision_check check (decision in ('signe','refuse','abstention'));
 alter table public.asm_votes drop constraint if exists asm_votes_choice_check;
 alter table public.asm_votes add constraint asm_votes_choice_check check (choice in ('signe','refuse','abstention'));
+-- Dates limites et amendements (un amendement est un vote rattaché à un document).
+alter table public.asm_documents add column if not exists deadline timestamptz;
+alter table public.asm_documents add column if not exists parent_id bigint references public.asm_documents(id);
+alter table public.asm_documents add column if not exists adopted boolean;
+alter table public.asm_documents drop constraint if exists asm_documents_kind_check;
+alter table public.asm_documents add constraint asm_documents_kind_check check (kind in ('signature','vote','amendement'));
+alter table public.asm_profiles add column if not exists notify boolean not null default true;
+create table if not exists public.asm_events (
+  id bigint generated always as identity primary key, title text not null, body text not null, country text,
+  deadline timestamptz, closed boolean not null default false, at timestamptz not null default now());
+create table if not exists public.asm_alliances (
+  id bigint generated always as identity primary key, name text not null, color text not null, at timestamptz not null default now());
+create table if not exists public.asm_alliance_members (
+  alliance_id bigint not null references public.asm_alliances(id) on delete cascade,
+  delegation_id bigint not null references public.asm_delegations(id) on delete cascade,
+  status text not null check (status in ('invitee','membre')), shown boolean not null default false,
+  primary key (alliance_id, delegation_id));
+-- Décisions d'une délégation en attente d'un deuxième membre.
+create table if not exists public.asm_motions (
+  id bigint generated always as identity primary key, delegation_id bigint not null references public.asm_delegations(id) on delete cascade,
+  action text not null, payload jsonb not null, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
+  at timestamptz not null default now(), unique (delegation_id, action, payload));
+create table if not exists public.asm_outbox (
+  id bigint generated always as identity primary key, user_id uuid not null references public.asm_profiles(user_id) on delete cascade,
+  subject text not null, path text not null, at timestamptz not null default now(), sent_at timestamptz);
+insert into public.asm_settings (key, value) values ('notify_token', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''))
+  on conflict (key) do nothing;
 create table if not exists public.asm_news (
   id bigint generated always as identity primary key, title text not null, summary text not null, url text not null, source text not null,
   closed boolean not null default false, at timestamptz not null default now());
@@ -74,7 +101,7 @@ create table if not exists public.asm_resources (
   user_id uuid references public.asm_profiles(user_id) on delete set null, at timestamptz not null default now());
 
 do $$ declare t text; begin
-  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources'] loop
+  foreach t in array array['settings','delegations','profiles','attempts','invites','documents','parties','votes','news','positions','messages','debates','speeches','resources','events','alliances','alliance_members','outbox','motions'] loop
     execute format('alter table public.asm_%s enable row level security', t);
     execute format('revoke all on public.asm_%s from anon, authenticated', t);
   end loop;
@@ -154,7 +181,7 @@ begin
   select * into p from asm_profiles where user_id = auth.uid();
   if not found then return jsonb_build_object('user', null); end if;
   return jsonb_build_object(
-    'user', jsonb_build_object('name', p.name, 'role', p.role, 'delegationId', p.delegation_id, 'bureau', p.is_bureau, 'permissions', p.permissions),
+    'user', jsonb_build_object('name', p.name, 'role', p.role, 'delegationId', p.delegation_id, 'bureau', p.is_bureau, 'permissions', p.permissions, 'notify', p.notify),
     'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country) order by name), '[]') from asm_delegations),
     'styles', (select coalesce(jsonb_agg(jsonb_build_object('delegationId', delegation_id, 'role', role, 'emoji', emoji, 'title', title, 'color', color)), '[]')
       from asm_invites where coalesce(emoji, title, color) is not null),
@@ -175,7 +202,8 @@ create or replace function public.asm_documents_list()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare p public.asm_profiles := asm_who();
 begin
-  return (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'kind', d.kind, 'title', d.title, 'body', d.body, 'closed', d.closed,
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', d.id, 'kind', d.kind, 'title', d.title, 'body', d.body, 'closed', d.closed or coalesce(d.deadline < now(), false),
+    'deadline', d.deadline, 'parentId', d.parent_id, 'adopted', d.adopted,
     'parties', (select coalesce(jsonb_agg(jsonb_build_object('delegationId', x.delegation_id, 'delegation', g.name, 'decision', x.decision,
         'reason', x.reason, 'at', x.at) order by g.name), '[]')
       from asm_parties x join asm_delegations g on g.id = x.delegation_id where x.document_id = d.id),
@@ -187,14 +215,16 @@ begin
 end $$;
 
 drop function if exists public.asm_create_document(text, text, jsonb);
-create or replace function public.asm_create_document(p_title text, p_body text, p_delegations jsonb, p_kind text default 'signature')
+drop function if exists public.asm_create_document(text, text, jsonb, text);
+create or replace function public.asm_create_document(p_title text, p_body text, p_delegations jsonb, p_kind text default 'signature', p_deadline timestamptz default null)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_id bigint;
 begin
   perform asm_who('votes');
   if coalesce(jsonb_array_length(p_delegations), 0) = 0 then raise exception 'Choisissez au moins une délégation.'; end if;
   if p_kind is null or p_kind not in ('signature','vote') then raise exception 'Type invalide.'; end if;
-  insert into asm_documents (title, body, kind) values (asm_text(p_title, 'Titre', 160), asm_text(p_body, 'Texte', 20000), p_kind) returning id into v_id;
+  if p_deadline <= now() then raise exception 'La date limite doit être à venir.'; end if;
+  insert into asm_documents (title, body, kind, deadline) values (asm_text(p_title, 'Titre', 160), asm_text(p_body, 'Texte', 20000), p_kind, p_deadline) returning id into v_id;
   insert into asm_parties (document_id, delegation_id) select distinct v_id, value::bigint from jsonb_array_elements_text(p_delegations);
   return jsonb_build_object('id', v_id);
 end $$;
@@ -204,10 +234,13 @@ create or replace function public.asm_vote(p_document bigint, p_choice text, p_r
 returns void language plpgsql security definer set search_path = public as $$
 declare p public.asm_profiles := asm_who('delegation'); v_closed boolean; v_kind text; v_reason text; v_decision text;
 begin
-  select closed, kind into v_closed, v_kind from asm_documents where id = p_document for share;
+  select closed or coalesce(deadline < now(), false), kind into v_closed, v_kind from asm_documents where id = p_document for share;
   if v_closed is null then raise exception 'Document introuvable.'; end if;
-  if v_closed then raise exception '%', case v_kind when 'vote' then 'Ce vote est clos.' else 'La signature de ce document est close.' end; end if;
-  if p_choice is null or not (p_choice in ('signe','refuse') or (v_kind = 'vote' and p_choice = 'abstention')) then raise exception 'Vote invalide.'; end if;
+  if v_closed then raise exception '%', case v_kind when 'signature' then 'La signature de ce document est close.' else 'Ce vote est clos.' end; end if;
+  if v_kind = 'signature' and exists (select 1 from asm_documents where parent_id = p_document and not closed) then
+    raise exception 'Un amendement est en cours : la signature attend son résultat.';
+  end if;
+  if p_choice is null or not (p_choice in ('signe','refuse') or (v_kind <> 'signature' and p_choice = 'abstention')) then raise exception 'Vote invalide.'; end if;
   v_reason := asm_text(p_reason, 'Motif', 1000, not (v_kind = 'signature' and p_choice = 'refuse'));
   select decision into v_decision from asm_parties where document_id = p_document and delegation_id = p.delegation_id for update;
   if not found then raise exception 'Votre délégation n’est pas partie à ce document.'; end if;
@@ -220,13 +253,90 @@ begin
       reason = (select string_agg(distinct nullif(reason, ''), E'\n') from asm_votes
                 where document_id = p_document and delegation_id = p.delegation_id and choice = p_choice)
       where document_id = p_document and delegation_id = p.delegation_id;
+    if v_kind = 'amendement' and not exists (select 1 from asm_parties where document_id = p_document and decision is null) then
+      perform asm_apply(p_document);
+    end if;
   end if;
+end $$;
+
+-- Rien n'engage une délégation sans deux de ses membres : la première demande est mise en attente,
+-- la même demande par un autre membre l'exécute.
+create or replace function public.asm_agreed(p public.asm_profiles, p_action text, p_payload jsonb)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  perform pg_advisory_xact_lock(p.delegation_id);
+  delete from asm_motions m where m.delegation_id = p.delegation_id
+    and not exists (select 1 from asm_profiles u where u.user_id = m.user_id and u.delegation_id = m.delegation_id);
+  if exists (select 1 from asm_motions where delegation_id = p.delegation_id and action = p_action and payload = p_payload and user_id <> p.user_id) then
+    delete from asm_motions where delegation_id = p.delegation_id and action = p_action and payload = p_payload;
+    return true;
+  end if;
+  insert into asm_motions (delegation_id, action, payload, user_id) values (p.delegation_id, p_action, p_payload, p.user_id)
+    on conflict (delegation_id, action, payload) do nothing;
+  perform asm_notify(p.delegation_id, 'Une décision de votre délégation attend un deuxième accord',
+    case when p_action = 'amend' then '#/documents/' || (p_payload->>'document') else '#/alliances' end);
+  return false;
+end $$;
+
+create or replace function public.asm_motions_list()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'action', m.action, 'payload', m.payload,
+      'author', u.name, 'role', u.role, 'mine', m.user_id = p.user_id) order by m.id), '[]')
+    from asm_motions m join asm_profiles u on u.user_id = m.user_id and u.delegation_id = m.delegation_id
+    where m.delegation_id = p.delegation_id);
+end $$;
+
+-- N'importe quel membre de la délégation peut écarter une demande en attente.
+create or replace function public.asm_drop_motion(p_motion bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  delete from asm_motions where id = p_motion and delegation_id = p.delegation_id;
+end $$;
+
+-- Clore un amendement : il remplace le texte s'il a plus de « pour » que de « contre ».
+create or replace function public.asm_apply(p_document bigint)
+returns void language plpgsql security definer set search_path = public as $$
+declare d public.asm_documents; v_yes boolean;
+begin
+  select * into d from asm_documents where id = p_document and kind = 'amendement' and not closed for update;
+  if not found then return; end if;
+  select count(*) filter (where decision = 'signe') > count(*) filter (where decision = 'refuse') into v_yes
+    from asm_parties where document_id = d.id;
+  update asm_documents set closed = true, adopted = v_yes where id = d.id;
+  if v_yes then
+    update asm_documents set body = d.body where id = d.parent_id;
+    delete from asm_votes where document_id = d.parent_id; -- le texte a changé : on revote
+  end if;
+end $$;
+
+create or replace function public.asm_amend(p_document bigint, p_body text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation'); d public.asm_documents; v_id bigint; v_body text := asm_text(p_body, 'Texte', 20000);
+begin
+  select * into d from asm_documents where id = p_document and kind = 'signature' for update;
+  if not found then raise exception 'Document introuvable.'; end if;
+  if d.closed or coalesce(d.deadline < now(), false) then raise exception 'La signature de ce document est close.'; end if;
+  if not exists (select 1 from asm_parties where document_id = d.id and delegation_id = p.delegation_id) then raise exception 'Votre délégation n’est pas partie à ce document.'; end if;
+  if exists (select 1 from asm_parties where document_id = d.id and decision is not null) then raise exception 'Trop tard : une délégation s’est déjà prononcée sur ce texte.'; end if;
+  if exists (select 1 from asm_documents where parent_id = d.id and not closed) then raise exception 'Un amendement est déjà en cours.'; end if;
+  if v_body = d.body then raise exception 'Le texte proposé est identique.'; end if;
+  if not asm_agreed(p, 'amend', jsonb_build_object('document', p_document, 'body', v_body)) then return jsonb_build_object('pending', true); end if;
+  delete from asm_motions where delegation_id = p.delegation_id and action = 'amend' and (payload->>'document')::bigint = p_document;
+  insert into asm_documents (title, body, kind, parent_id, deadline)
+    values (left('Amendement (' || (select name from asm_delegations where id = p.delegation_id) || ') : ' || d.title, 160), v_body, 'amendement', d.id, d.deadline)
+    returning id into v_id;
+  insert into asm_parties (document_id, delegation_id) select v_id, delegation_id from asm_parties where document_id = d.id;
+  return jsonb_build_object('id', v_id);
 end $$;
 
 create or replace function public.asm_close_document(p_document bigint)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   perform asm_who('votes');
+  perform asm_apply(p_document);
   update asm_documents set closed = true where id = p_document;
 end $$;
 
@@ -357,6 +467,7 @@ declare p public.asm_profiles := asm_who('bureau');
 begin
   return jsonb_build_object(
     'bureauCode', (select value from asm_settings where key = 'bureau_code' and p.permissions is null),
+    'notifyToken', (select value from asm_settings where key = 'notify_token' and p.permissions is null),
     'bureau', (select coalesce(jsonb_agg(jsonb_build_object('email', u.email, 'name', b.name, 'permissions', b.permissions, 'self', b.user_id = p.user_id) order by b.name), '[]')
       from asm_profiles b join auth.users u on u.id = b.user_id where b.is_bureau and p.permissions is null),
     'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country) order by name), '[]') from asm_delegations),
@@ -576,15 +687,213 @@ begin
   update asm_positions set adopted_at = now() where id = p_position;
 end $$;
 
+-- ---- Événements de crise (le Bureau, maître du jeu) ----
+create or replace function public.asm_public_events()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', id, 'title', title, 'body', body, 'country', country, 'deadline', deadline, 'at', at,
+    'closed', closed or coalesce(deadline < now(), false)) order by id desc), '[]') from asm_events
+$$;
+
+create or replace function public.asm_create_event(p_title text, p_body text, p_country text, p_deadline timestamptz)
+returns void language plpgsql security definer set search_path = public as $$
+declare v text := nullif(upper(btrim(coalesce(p_country, ''))), '');
+begin
+  perform asm_who('dossiers');
+  if v !~ '^[A-Z0-9]{3}$' then raise exception 'Pays inconnu.'; end if;
+  if p_deadline <= now() then raise exception 'La date limite doit être à venir.'; end if;
+  insert into asm_events (title, body, country, deadline) values (asm_text(p_title, 'Titre', 160), asm_text(p_body, 'Texte', 2000), v, p_deadline);
+end $$;
+
+create or replace function public.asm_close_event(p_event bigint)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform asm_who('dossiers');
+  update asm_events set closed = true where id = p_event;
+end $$;
+
+-- ---- Alliances : chaque délégation choisit d'afficher ou de cacher son appartenance ----
+create or replace function public.asm_alliances_list()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  return (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'name', a.name, 'color', a.color,
+      'status', (select status from asm_alliance_members where alliance_id = a.id and delegation_id = p.delegation_id),
+      'shown', (select shown from asm_alliance_members where alliance_id = a.id and delegation_id = p.delegation_id),
+      'members', (select jsonb_agg(jsonb_build_object('delegationId', g.id, 'name', g.name, 'status', m.status, 'shown', m.shown) order by g.name)
+        from asm_alliance_members m join asm_delegations g on g.id = m.delegation_id where m.alliance_id = a.id)
+    ) order by a.id desc), '[]')
+    from asm_alliances a where exists (select 1 from asm_alliance_members where alliance_id = a.id and delegation_id = p.delegation_id));
+end $$;
+
+-- Lisible par tous : les seules délégations qui ont choisi de s'afficher.
+create or replace function public.asm_public_alliances()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_agg(x.j order by x.id), '[]') from (
+    select a.id, jsonb_build_object('id', a.id, 'name', a.name, 'color', a.color,
+      'members', jsonb_agg(jsonb_build_object('delegationId', g.id, 'name', g.name) order by g.name)) j
+    from asm_alliances a join asm_alliance_members m on m.alliance_id = a.id and m.status = 'membre' and m.shown
+    join asm_delegations g on g.id = m.delegation_id group by a.id) x
+$$;
+
+drop function if exists public.asm_create_alliance(text, text);
+create or replace function public.asm_create_alliance(p_name text, p_color text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation'); v_id bigint; v_name text := asm_text(p_name, 'Nom', 60);
+begin
+  if p_color is null or p_color !~ '^#[0-9a-fA-F]{6}$' then raise exception 'Couleur invalide.'; end if;
+  if not asm_agreed(p, 'alliance-create', jsonb_build_object('name', v_name, 'color', p_color)) then return jsonb_build_object('pending', true); end if;
+  insert into asm_alliances (name, color) values (v_name, p_color) returning id into v_id;
+  insert into asm_alliance_members values (v_id, p.delegation_id, 'membre', false);
+  return jsonb_build_object('pending', false);
+end $$;
+
+drop function if exists public.asm_invite_alliance(bigint, bigint);
+create or replace function public.asm_invite_alliance(p_alliance bigint, p_delegation bigint)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  if not exists (select 1 from asm_alliance_members where alliance_id = p_alliance and delegation_id = p.delegation_id and status = 'membre') then
+    raise exception 'Alliance introuvable.';
+  end if;
+  if not exists (select 1 from asm_delegations where id = p_delegation) then raise exception 'Délégation introuvable.'; end if;
+  if not asm_agreed(p, 'alliance-invite', jsonb_build_object('alliance', p_alliance, 'delegation', p_delegation)) then return jsonb_build_object('pending', true); end if;
+  insert into asm_alliance_members values (p_alliance, p_delegation, 'invitee', false) on conflict do nothing;
+  return jsonb_build_object('pending', false);
+end $$;
+
+drop function if exists public.asm_answer_alliance(bigint, boolean);
+create or replace function public.asm_answer_alliance(p_alliance bigint, p_accept boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  if not exists (select 1 from asm_alliance_members where alliance_id = p_alliance and delegation_id = p.delegation_id and status = 'invitee') then
+    raise exception 'Invitation introuvable.';
+  end if;
+  if not asm_agreed(p, 'alliance-answer', jsonb_build_object('alliance', p_alliance, 'accept', coalesce(p_accept, false))) then return jsonb_build_object('pending', true); end if;
+  delete from asm_motions where delegation_id = p.delegation_id and action = 'alliance-answer' and (payload->>'alliance')::bigint = p_alliance;
+  if p_accept then
+    update asm_alliance_members set status = 'membre' where alliance_id = p_alliance and delegation_id = p.delegation_id and status = 'invitee';
+  else
+    delete from asm_alliance_members where alliance_id = p_alliance and delegation_id = p.delegation_id and status = 'invitee';
+  end if;
+  return jsonb_build_object('pending', false);
+end $$;
+
+drop function if exists public.asm_show_alliance(bigint, boolean);
+create or replace function public.asm_show_alliance(p_alliance bigint, p_shown boolean)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  if not exists (select 1 from asm_alliance_members where alliance_id = p_alliance and delegation_id = p.delegation_id and status = 'membre') then
+    raise exception 'Alliance introuvable.';
+  end if;
+  if not asm_agreed(p, 'alliance-show', jsonb_build_object('alliance', p_alliance, 'shown', coalesce(p_shown, false))) then return jsonb_build_object('pending', true); end if;
+  delete from asm_motions where delegation_id = p.delegation_id and action = 'alliance-show' and (payload->>'alliance')::bigint = p_alliance;
+  update asm_alliance_members set shown = coalesce(p_shown, false) where alliance_id = p_alliance and delegation_id = p.delegation_id and status = 'membre';
+  return jsonb_build_object('pending', false);
+end $$;
+
+drop function if exists public.asm_leave_alliance(bigint);
+create or replace function public.asm_leave_alliance(p_alliance bigint)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('delegation');
+begin
+  if not exists (select 1 from asm_alliance_members where alliance_id = p_alliance and delegation_id = p.delegation_id) then raise exception 'Alliance introuvable.'; end if;
+  if not asm_agreed(p, 'alliance-leave', jsonb_build_object('alliance', p_alliance)) then return jsonb_build_object('pending', true); end if;
+  delete from asm_motions where delegation_id = p.delegation_id and (payload->>'alliance')::bigint = p_alliance;
+  delete from asm_alliance_members where alliance_id = p_alliance and delegation_id = p.delegation_id;
+  delete from asm_alliances a where a.id = p_alliance
+    and not exists (select 1 from asm_alliance_members where alliance_id = a.id and status = 'membre');
+  return jsonb_build_object('pending', false);
+end $$;
+
+-- ---- Journal public de la semaine : positions, résultats (en nombres seulement), crises ----
+create or replace function public.asm_public_journal()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'positions', (select coalesce(jsonb_agg(jsonb_build_object('delegation', g.name, 'stance', x.stance, 'body', x.body, 'news', n.title, 'at', x.adopted_at) order by x.adopted_at desc), '[]')
+      from asm_positions x join asm_delegations g on g.id = x.delegation_id join asm_news n on n.id = x.news_id where x.adopted_at > now() - interval '7 days'),
+    'results', (select coalesce(jsonb_agg(r.j order by r.at desc), '[]') from (
+      select max(y.at) at, jsonb_build_object('title', d.title, 'kind', d.kind,
+        'yes', count(*) filter (where y.decision = 'signe'), 'no', count(*) filter (where y.decision = 'refuse'),
+        'abstention', count(*) filter (where y.decision = 'abstention'), 'pending', count(*) filter (where y.decision is null)) j
+      from asm_documents d join asm_parties y on y.document_id = d.id group by d.id having max(y.at) > now() - interval '7 days') r),
+    'events', (select coalesce(jsonb_agg(jsonb_build_object('title', title, 'body', body, 'at', at) order by at desc), '[]')
+      from asm_events where at > now() - interval '7 days'))
+$$;
+
+-- ---- Alertes par e-mail : une file d'attente, vidée par une tâche GitHub ----
+create or replace function public.asm_notify(p_delegation bigint, p_subject text, p_path text)
+returns void language sql security definer set search_path = public as $$
+  insert into asm_outbox (user_id, subject, path)
+  select user_id, p_subject, p_path from asm_profiles p
+  where p.notify and (p_delegation is null or p.delegation_id = p_delegation) and p.user_id is distinct from auth.uid()
+    and not exists (select 1 from asm_outbox o where o.user_id = p.user_id and o.subject = p_subject and o.sent_at is null)
+$$;
+
+create or replace function public.asm_trg_party() returns trigger language plpgsql security definer set search_path = public as $$
+declare v_kind text;
+begin
+  select kind into v_kind from asm_documents where id = new.document_id;
+  perform asm_notify(new.delegation_id, case v_kind when 'vote' then 'Un vote est ouvert' when 'amendement' then 'Un amendement est soumis au vote' else 'Un document attend votre signature' end,
+    case v_kind when 'vote' then '#/votes' else '#/documents' end);
+  return new;
+end $$;
+create or replace function public.asm_trg_message() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform asm_notify(new.to_id, 'Votre délégation a reçu un message', '#/messages/' || new.from_id);
+  return new;
+end $$;
+create or replace function public.asm_trg_alliance() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'invitee' then perform asm_notify(new.delegation_id, 'Votre délégation est invitée dans une alliance', '#/alliances'); end if;
+  return new;
+end $$;
+create or replace function public.asm_trg_event() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform asm_notify(null, 'Événement de crise : ' || new.title, '#/actualite');
+  return new;
+end $$;
+drop trigger if exists asm_party_alert on public.asm_parties;
+create trigger asm_party_alert after insert on public.asm_parties for each row execute function public.asm_trg_party();
+drop trigger if exists asm_message_alert on public.asm_messages;
+create trigger asm_message_alert after insert on public.asm_messages for each row execute function public.asm_trg_message();
+drop trigger if exists asm_alliance_alert on public.asm_alliance_members;
+create trigger asm_alliance_alert after insert on public.asm_alliance_members for each row execute function public.asm_trg_alliance();
+drop trigger if exists asm_event_alert on public.asm_events;
+create trigger asm_event_alert after insert on public.asm_events for each row execute function public.asm_trg_event();
+
+create or replace function public.asm_set_notify(p_on boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform asm_who();
+  update asm_profiles set notify = coalesce(p_on, false) where user_id = auth.uid();
+end $$;
+
+-- Réservé à la tâche d'envoi, qui présente le jeton secret. Chaque alerte n'est remise qu'une fois.
+create or replace function public.asm_outbox_take(p_token text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v jsonb;
+begin
+  if p_token is distinct from (select value from asm_settings where key = 'notify_token') then raise exception 'Jeton refusé.'; end if;
+  delete from asm_outbox where at < now() - interval '30 days';
+  with taken as (
+    update asm_outbox set sent_at = now() where id in (select id from asm_outbox where sent_at is null order by id limit 50)
+    returning id, user_id, subject, path)
+  select coalesce(jsonb_agg(jsonb_build_object('email', u.email, 'subject', t.subject, 'path', t.path) order by t.id), '[]') into v
+    from taken t join auth.users u on u.id = t.user_id where u.email_confirmed_at is not null;
+  return v;
+end $$;
+
 -- ---- Droits : seuls les comptes connectés appellent les fonctions, jamais les outils internes ----
 do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'asm\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if f.proname not in ('asm_code', 'asm_text', 'asm_who', 'asm_can', 'asm_seat') then
+    if f.proname not in ('asm_code', 'asm_text', 'asm_who', 'asm_can', 'asm_seat', 'asm_apply', 'asm_notify', 'asm_agreed') and f.proname not like 'asm\_trg\_%' then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
-    if f.proname in ('asm_public_news', 'asm_public_map') then execute format('grant execute on function %s to anon', f.sig); end if;
+    if f.proname in ('asm_public_news', 'asm_public_map', 'asm_public_events', 'asm_public_alliances', 'asm_public_journal', 'asm_outbox_take') then execute format('grant execute on function %s to anon', f.sig); end if;
   end loop;
 end $$;
 

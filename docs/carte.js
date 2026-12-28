@@ -29,6 +29,11 @@ function shape(tag, attrs, tip) {
 async function mapView() {
   const member = Boolean(me?.user);
   const bureau = can('dossiers');
+  const [events, shown, mine] = await Promise.all([publicData('public_events'), publicData('public_alliances'),
+    me?.user?.delegationId ? api('alliances').catch(() => []) : []]);
+  // Les alliances affichées, plus les vôtres, même cachées.
+  const alliances = [...mine.filter((a) => a.status === 'membre').map((a) => ({ ...a, members: a.members.filter((m) => m.status === 'membre') })),
+    ...shown.filter((a) => !mine.some((m) => m.id === a.id && m.status === 'membre'))];
   const [countries, info, dossiers, documents] = await Promise.all([
     worldMap(),
     supa.configured ? supa.open('public_map').catch(() => null) : null,
@@ -86,7 +91,9 @@ async function mapView() {
     const doc = kind === 'doc' ? documents.find((d) => d.id === Number(id)) : null;
     const small = mapState.zoom === 'monde' ? 5 : 2;
 
+    const alliance = kind === 'alliance' ? alliances.find((a) => a.id === Number(id)) : null;
     const view = select('show', [['', t('Les pays représentés')],
+      ...alliances.map((a) => [`alliance:${a.id}`, t('Alliance : {t}', { t: a.name })]),
       ...dossiers.map((n) => [`dossier:${n.id}`, t('Dossier : {t}', { t: n.title })]),
       ...documents.map((d) => [`doc:${d.id}`, t(d.kind === 'vote' ? 'Vote : {t}' : 'Document : {t}', { t: d.title })])], mapState.show);
     view.addEventListener('change', () => update({ show: view.value }));
@@ -99,6 +106,7 @@ async function mapView() {
       const tip = delegation ? `${countryName(c)} · ${delegation.name} : ${label}` : countryName(c);
       const cls = `land ${state}${mapState.country === c.c ? ' chosen' : ''}`;
       const path = shape('path', { d: c.d, class: cls }, tip);
+      if (delegation && alliance?.members.some((m) => m.delegationId === delegation.id)) path.style.setProperty('fill', alliance.color);
       path.addEventListener('click', () => update({ country: c.c }));
       svg.append(path);
       if (delegation && c.t) dots.push([c, cls, tip]);
@@ -108,6 +116,14 @@ async function mapView() {
       const dot = shape('circle', { cx: c.x, cy: c.y, r: small, class: cls }, tip);
       dot.addEventListener('click', () => update({ country: c.c }));
       svg.append(dot);
+    }
+    // Repères des crises en cours.
+    for (const event of events) {
+      const c = byCode.get(event.country);
+      if (!c || event.closed) continue;
+      const mark = shape('circle', { cx: c.x, cy: c.y, r: small * 2.6, class: 'alert' }, event.title);
+      mark.addEventListener('click', () => { location.hash = '#/actualite'; });
+      svg.append(mark);
     }
     // Repères des dossiers ouverts.
     for (const n of dossiers) {
@@ -119,7 +135,7 @@ async function mapView() {
     }
 
     const legend = (dossier ? [...Object.entries(POSITIONS), ['sans', t('Sans position')]]
-      : doc ? (doc.kind === 'vote' ? Object.entries(CHOICES) : Object.entries(DECISIONS))
+      : doc ? Object.entries(decisions(doc.kind))
         : [['represente', t('Représenté')]]).concat([['repere', t('Pays concerné par un dossier')]]);
 
     let concerned = null;
@@ -143,7 +159,8 @@ async function mapView() {
       h('ul', { class: 'legend' }, legend.map(([cls, label]) => h('li', {}, h('span', { class: `dot ${cls}` }), label))),
       h('div', { class: 'columns' },
         h('section', { class: 'card', 'aria-live': 'polite' }, details(dossier, doc)),
-        h('aside', {}, h('h2', {}, t('Délégations')),
+        h('aside', {}, alliance && h('div', {}, h('h2', {}, alliance.name), h('p', {}, alliance.members.map((m) => m.name).join(', '))),
+          h('h2', {}, t('Délégations')),
           holders.size ? h('ul', { class: 'votes' }, [...holders].map(([code, d]) => {
             const [state, label] = status(d, dossier, doc);
             return h('li', {}, h('span', { class: `dot ${state}` }),

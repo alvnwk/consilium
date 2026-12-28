@@ -114,3 +114,13 @@ input[type=color] { height: 48px; padding: 4px; }
 fieldset .check { width: 100%; }
 .intro .intro-inner .join-note { margin: 18px 0 0; font-size: 15px; }
 .join-note a { color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.crisis { border-top: 3px solid #9b3a3a; }
+.crisis-label { color: #c02a2f; font-weight: 700; font-size: 14px; text-transform: uppercase; letter-spacing: .04em; }
+.crisis-band { border-left: 6px solid #9b3a3a; }
+.tag.deadline { display: inline-block; }
+.map .alert { fill: none; stroke: #c02a2f; stroke-width: 3; vector-effect: non-scaling-stroke; cursor: pointer; }
+.token { overflow-wrap: anywhere; }
+.pending { border-top: 3px solid var(--gold); }
+.motion { padding: 10px 0; border-top: 1px solid var(--line); }
+.quote { border-left: 3px solid var(--line); padding-left: 12px; max-height: 160px; overflow-y: auto; }
+.legal-copy a { color: var(--heading); text-decoration: underline; text-decoration-color: var(--gold); text-decoration-thickness: 2px; text-underline-offset: 5px; }
