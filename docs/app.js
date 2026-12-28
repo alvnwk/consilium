@@ -317,6 +317,31 @@ async function newsView() {
 }
 
 // ---- Ma délégation : ressources et membres ----
+// Trois choses à faire pour commencer. Sur la page de la délégation, la carte reste jusqu'à « J'ai compris »
+// (retenu sur cet appareil) ; la page Bienvenue la montre toujours.
+function welcomeCard(dismissable = true) {
+  const key = `consilium-bienvenue-${me.user.email || me.user.name}`;
+  if (dismissable && localStorage.getItem(key)) return null;
+  const steps = me.user.delegationId ? [
+    ['#/aide', t('Lire le mode d’emploi'), t('La règle à retenir : toute décision de la délégation demande 2 voix sur 3.')],
+    ['#/messages/equipe', t('Saluer votre délégation'), t('Un message dans la discussion interne, lue par vous trois seulement.')],
+    ['#/bord', t('Voir ce qui vous attend'), t('Le tableau de bord réunit les votes, documents et messages en attente.')],
+  ] : [
+    ['#/aide', t('Lire le mode d’emploi'), t('Il décrit toutes les fonctions, y compris celles du Bureau.')],
+    ['#/acces', t('Autoriser les membres'), t('Ajoutez leur adresse e-mail pour qu’ils puissent créer leur compte.')],
+    ['#/rediger', t('Lancer la simulation'), t('Ouvrez un premier dossier ou une première crise.')],
+  ];
+  const card = h('section', { class: 'card welcome' }, h('h2', {}, t('Bienvenue, {n} !', { n: me.user.name })),
+    h('p', {}, t('Trois choses à faire pour commencer :')),
+    h('ol', {}, steps.map(([href, label, detail]) => h('li', {}, h('a', { href }, label), h('div', { class: 'meta' }, detail)))),
+    dismissable && action(t('J’ai compris'), () => { localStorage.setItem(key, '1'); card.remove(); }, 'ghost'));
+  return card;
+}
+
+function startView() {
+  return [title(t('Bienvenue'), t('Par où commencer sur Consilium.')), welcomeCard(false)];
+}
+
 async function homeView() {
   const [resources, documents, motions] = await Promise.all([api('resources'), api('documents'), me.user.delegationId ? api('motions') : []]);
   const toApprove = motions.filter((m) => !m.mine);
@@ -337,6 +362,7 @@ async function homeView() {
 
   return [
     title(delegation ? `${flag(delegation)} ${t('Délégation : {d}', { d: delegation.name })}` : t('Bureau du Consilium'), `${me.user.name}, ${styleOf(me.user.role, delegation)?.title || ROLES[me.user.role]}`),
+    welcomeCard(),
     toApprove.length > 0 && h('p', { class: 'notice' }, h('a', { href: toApprove[0].action === 'amend' ? `#/documents/${toApprove[0].payload.document}` : '#/alliances' }, t('{n} décision(s) attendent votre accord.', { n: toApprove.length }))),
     ballots.length > 0 && h('p', { class: 'notice' }, h('a', { href: '#/votes' }, t('{n} vote(s) attendent votre délégation.', { n: ballots.length }))),
     waiting.length > 0 && h('p', { class: 'notice' }, h('a', { href: '#/documents' }, t('{n} document(s) attendent la décision de votre délégation.', { n: waiting.length }))),
@@ -756,7 +782,7 @@ async function writeView() {
   ];
 }
 
-const VIEWS = { rediger: writeView, sanctions: sanctionsView, crises: crisesView, renseignement: intelView, cour: courtView, indicateurs: indicatorsView, pays: countriesView, application: appView, traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
+const VIEWS = { bienvenue: startView, rediger: writeView, sanctions: sanctionsView, crises: crisesView, renseignement: intelView, cour: courtView, indicateurs: indicatorsView, pays: countriesView, application: appView, traites: treatiesView, saison: seasonView, logs: logsView, bord: dashboardView, alliances: alliancesView, journal: journalView, aide: legalPage('aide'), mentions: legalPage('mentions'), confidentialite: legalPage('confidentialite'), '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, votes: votesView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
 const PUBLIC = ['', 'indicateurs', 'pays', 'application', 'actualite', 'carte', 'journal', 'aide', 'mentions', 'confidentialite'];
 let turn = 0;
 
@@ -775,7 +801,7 @@ function menu(section) {
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
   const pages = [bureau && ['rediger', t('Rédiger')], can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')], bureau && !me.user.permissions && ['logs', t('Logs et stats')], bureau && !me.user.permissions && ['saison', t('Saisons')]].filter(Boolean);
   band(subnav, subnavInner, pages.length > 0, t('Bureau'), pages);
-  band(membernav, membernavInner, Boolean(member), t('Membres'), [seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')], ['cour', t('Cour')], ['sanctions', t('Sanctions')], ['crises', t('Crises')], seated && ['renseignement', t('Renseignement')], ['indicateurs', t('Indicateurs')], ['pays', t('Fiches pays')],
+  band(membernav, membernavInner, Boolean(member), t('Membres'), [['bienvenue', t('Bienvenue')], seated && ['bord', t('Tableau de bord'), todoCount(me.todo)], ['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')], ['traites', t('Traités')], ['cour', t('Cour')], ['sanctions', t('Sanctions')], ['crises', t('Crises')], seated && ['renseignement', t('Renseignement')], ['indicateurs', t('Indicateurs')], ['pays', t('Fiches pays')],
     ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], seated && ['alliances', t('Alliances')], ['debats', t('Débats')]].filter(Boolean));
 }
 

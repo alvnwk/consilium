@@ -759,6 +759,22 @@ const EN = {
   'Votes, documents et débats': 'Votes, documents and debates',
   'Sanctions et indicateurs': 'Sanctions and indicators',
   'Rédiger (Bureau)': 'Draft (Board)',
+  'Lire le mode d’emploi': 'Read the user guide',
+  'La règle à retenir : toute décision de la délégation demande 2 voix sur 3.': 'The rule to remember: every delegation decision needs 2 votes out of 3.',
+  'Saluer votre délégation': 'Greet your delegation',
+  'Un message dans la discussion interne, lue par vous trois seulement.': 'A message in the internal discussion, read only by the three of you.',
+  'Voir ce qui vous attend': 'See what awaits you',
+  'Le tableau de bord réunit les votes, documents et messages en attente.': 'The dashboard gathers pending votes, documents and messages.',
+  'Il décrit toutes les fonctions, y compris celles du Bureau.': 'It describes every feature, including the Board’s.',
+  'Autoriser les membres': 'Authorise members',
+  'Ajoutez leur adresse e-mail pour qu’ils puissent créer leur compte.': 'Add their e-mail address so they can create their account.',
+  'Lancer la simulation': 'Start the simulation',
+  'Ouvrez un premier dossier ou une première crise.': 'Open a first file or crisis.',
+  'Bienvenue, {n} !': 'Welcome, {n}!',
+  'Trois choses à faire pour commencer :': 'Three things to do to get started:',
+  'J’ai compris': 'Got it',
+  'Bienvenue': 'Welcome',
+  'Par où commencer sur Consilium.': 'Where to start on Consilium.',
 };
 
 // t('Délégation : {d}', { d: 'Italie' })
