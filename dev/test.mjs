@@ -57,7 +57,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.match((await enter(lent, 'lent')).error, /pas autorisée/);
 
   // Les tables elles-mêmes sont fermées, même à un membre connecté.
-  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs']) {
+  for (const table of ['asm_delegations', 'asm_messages', 'asm_settings', 'asm_resources', 'asm_votes', 'asm_positions', 'asm_outbox', 'asm_alliances', 'asm_alliance_members', 'asm_events', 'asm_motions', 'asm_reads', 'asm_logs', 'asm_treaties', 'asm_treaty_parties', 'asm_alliance_messages', 'asm_seasons']) {
     await assert.rejects(db.transaction(async (tx) => {
       await tx.exec('set local role authenticated');
       await tx.query(`select * from ${table}`);
@@ -271,4 +271,43 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.ok(stats.logs.some((l) => l.action === 'Texte ouvert' && l.detail === 'À voter'));
   assert.ok(!JSON.stringify(stats.logs).includes('Bonjour'));
   await assert.rejects(ok(gr1, 'stats'));
+
+  // Règles de vote : unanimité et veto.
+  const voteBoth = async (document, choice1, choice2) => {
+    for (const who of [gr1, gr2]) await ok(who, 'vote', { p_document: document, p_choice: choice1, p_reason: '' });
+    for (const who of [chefPl, pl2]) await ok(who, 'vote', { p_document: document, p_choice: choice2, p_reason: '' });
+    return (await ok(bureau, 'documents_list')).find((d) => d.id === document).outcome;
+  };
+  const vetoed = (await ok(bureau, 'create_document', { p_title: 'Veto', p_body: '?', p_delegations: [pl.id, gr.id], p_kind: 'vote', p_rule: 'simple', p_veto: [gr.id] })).id;
+  assert.equal(await voteBoth(vetoed, 'refuse', 'signe'), false);
+  const unanimous = (await ok(bureau, 'create_document', { p_title: 'Unanimité', p_body: '?', p_delegations: [pl.id, gr.id], p_kind: 'vote', p_rule: 'unanimite' })).id;
+  assert.equal(await voteBoth(unanimous, 'signe', 'signe'), true);
+
+  // Traité : deux voix pour envoyer, deux voix de chaque Partie pour signer ; secret pour les autres.
+  const treatyDraft = { p_title: 'Traité test', p_object: 'Objet', p_preamble: 'Considérant', p_commitments: 'Un\nDeux', p_months: 12, p_parties: [gr.id], p_public: false };
+  assert.equal((await ok(chefPl, 'propose_treaty', treatyDraft)).pending, true);
+  const treaty = (await ok(pl2, 'propose_treaty', treatyDraft)).id;
+  assert.equal((await ok(gr1, 'dashboard')).treaties.length, 1);
+  await ok(gr1, 'answer_treaty', { p_treaty: treaty, p_accept: true });
+  await ok(gr2, 'answer_treaty', { p_treaty: treaty, p_accept: true });
+  assert.equal((await ok(chefPl, 'treaties_list'))[0].status, 'vigueur');
+  assert.equal((await ok(bureau, 'treaties_list')).length, 0, 'secret');
+
+  // Discussion d'alliance : réservée aux membres.
+  for (const who of [chefPl, pl2]) await ok(who, 'create_alliance', { p_name: 'Cercle', p_color: '#123456' });
+  const circle = (await ok(chefPl, 'alliances_list')).find((a) => a.name === 'Cercle').id;
+  await ok(chefPl, 'alliance_say', { p_alliance: circle, p_body: 'Entre nous' });
+  assert.equal((await ok(pl2, 'alliance_chat', { p_alliance: circle })).length, 1);
+  await assert.rejects(ok(gr1, 'alliance_chat', { p_alliance: circle }));
+
+  // Fin de saison : export sans secrets, confirmation exigée, puis remise à zéro.
+  await assert.rejects(ok(gr1, 'export'));
+  await assert.rejects(ok(bureau, 'close_season', { p_name: 'Saison 1', p_confirm: 'non' }));
+  await ok(bureau, 'close_season', { p_name: 'Saison 1', p_confirm: 'Saison 1' });
+  assert.equal((await ok(bureau, 'documents_list')).length, 0);
+  assert.equal((await ok(chefPl, 'treaties_list')).length, 0);
+  const [season] = await ok(bureau, 'seasons_list');
+  const saved = await ok(bureau, 'season', { p_id: season.id });
+  assert.ok(saved.texts.length > 0 && saved.delegations.length >= 2);
+  assert.ok(!/Bonjour|Traité test|Entre nous/.test(JSON.stringify(saved)));
 });

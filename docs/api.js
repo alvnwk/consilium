@@ -79,7 +79,7 @@ async function api(path, body) {
   switch (name) {
     case 'me': return r('me');
     case 'documents':
-      if (!id) return body ? r('create_document', { p_title: body.title, p_body: body.body, p_delegations: body.delegationIds.map(Number), p_kind: body.kind || 'signature', p_deadline: body.deadline || null }) : r('documents_list');
+      if (!id) return body ? r('create_document', { p_title: body.title, p_body: body.body, p_delegations: body.delegationIds.map(Number), p_kind: body.kind || 'signature', p_deadline: body.deadline || null, p_rule: body.rule || 'simple', p_veto: (body.veto || []).map(Number) }) : r('documents_list');
       if (sub === 'close') return r('close_document', { p_document: n });
       if (sub === 'amend') return r('amend', { p_document: n, p_body: body.body });
       return r('vote', { p_document: n, p_choice: body.choice, p_reason: body.reason });
@@ -109,10 +109,19 @@ async function api(path, body) {
       if (!id) return body ? r('create_alliance', { p_name: body.name, p_color: body.color }) : r('alliances_list');
       if (sub === 'invite') return r('invite_alliance', { p_alliance: n, p_delegation: Number(body.delegationId) });
       if (sub === 'answer') return r('answer_alliance', { p_alliance: n, p_accept: body.accept });
+      if (sub === 'chat') return body ? r('alliance_say', { p_alliance: n, p_body: body.body }) : r('alliance_chat', { p_alliance: n });
       if (sub === 'show') return r('show_alliance', { p_alliance: n, p_shown: body.shown });
       return r('leave_alliance', { p_alliance: n });
     case 'motions': return id ? r('drop_motion', { p_motion: n }) : r('motions_list');
     case 'dashboard': return r('dashboard');
+    case 'treaties':
+      if (!id) return body ? r('propose_treaty', { p_title: body.title, p_object: body.object, p_preamble: body.preamble, p_commitments: body.commitments, p_months: body.months, p_parties: body.parties, p_public: body.public }) : r('treaties_list');
+      if (sub === 'answer') return r('answer_treaty', { p_treaty: n, p_accept: body.accept });
+      return r('denounce_treaty', { p_treaty: n });
+    case 'export': return r('export');
+    case 'seasons':
+      if (id) return r('season', { p_id: n });
+      return body ? r('close_season', { p_name: body.name, p_confirm: body.confirm }) : r('seasons_list');
     case 'stats': return r('stats');
     case 'read': return r('mark_read', { p_other: n });
     case 'notify': return r('set_notify', { p_on: body.on });

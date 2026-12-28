@@ -48,6 +48,7 @@ function motionList(motions, describe) {
   if (!motions.length) return null;
   const paths = { amend: (x) => [`documents/${x.document}/amend`, { body: x.body }], 'alliance-create': (x) => ['alliances', x],
     'alliance-invite': (x) => [`alliances/${x.alliance}/invite`, { delegationId: x.delegation }], 'alliance-answer': (x) => [`alliances/${x.alliance}/answer`, { accept: x.accept }],
+    'treaty-propose': (x) => ['treaties', x], 'treaty-answer': (x) => [`treaties/${x.treaty}/answer`, { accept: x.accept }], 'treaty-denounce': (x) => [`treaties/${x.treaty}/denounce`, {}],
     'alliance-show': (x) => [`alliances/${x.alliance}/show`, { shown: x.shown }], 'alliance-leave': (x) => [`alliances/${x.alliance}/leave`, {}] };
   return h('div', { class: 'card pending' }, h('h2', {}, t('En attente d’un deuxième accord')), motions.map((m) => h('div', { class: 'motion' },
     h('p', {}, who(m.author, m.role, myDelegation()), ` : ${describe(m)}`),
@@ -57,10 +58,12 @@ function motionList(motions, describe) {
       action(t('Retirer'), async () => { await api(`motions/${m.id}`, {}); await render(); }, 'ghost')))));
 }
 
-async function alliancesView() {
+async function alliancesView(id) {
   const heading = title(t('Alliances'), t('Formez des groupes, et choisissez de les afficher ou de les cacher.'));
   if (!me.user.delegationId) return [heading, empty(t('Les alliances se forment entre délégations : il faut siéger pour en faire partie.'))];
   const [alliances, shown, motions] = await Promise.all([api('alliances'), publicData('public_alliances'), api('motions')]);
+  const open = alliances.find((a) => a.id === Number(id) && a.status === 'membre');
+  if (open) return allianceChatView(open);
   const run = (path, body) => async () => { await decide(path, body); await render(); };
   const allianceName = (id) => alliances.find((a) => a.id === id)?.name || '';
   const describe = ({ action: kind, payload: x }) => ({
@@ -86,7 +89,8 @@ async function alliancesView() {
             a.status === 'invitee'
               ? h('div', { class: 'row start' }, action(t('Rejoindre l’alliance'), run(`alliances/${a.id}/answer`, { accept: true })),
                 action(t('Refuser'), run(`alliances/${a.id}/answer`, { accept: false }), 'ghost'))
-              : [h('p', { class: 'notice' }, a.shown ? t('Votre délégation affiche officiellement cette alliance.') : t('Votre délégation cache son appartenance à cette alliance.')),
+              : [h('p', {}, h('a', { class: 'button', href: `#/alliances/${a.id}` }, t('Ouvrir la discussion'))),
+                h('p', { class: 'notice' }, a.shown ? t('Votre délégation affiche officiellement cette alliance.') : t('Votre délégation cache son appartenance à cette alliance.')),
                 h('div', { class: 'row start' },
                   action(a.shown ? t('Cacher') : t('Afficher officiellement'), run(`alliances/${a.id}/show`, { shown: !a.shown })),
                   action(t('Quitter'), async () => { if (confirm(t('Quitter l’alliance « {n} » ?', { n: a.name }))) await run(`alliances/${a.id}/leave`, {})(); }, 'ghost')),
@@ -110,7 +114,9 @@ async function journalView() {
   if (!data) return [heading, empty(t('Le journal n’est pas encore disponible.'))];
   const outcome = (r) => (r.kind === 'signature' ? t('{a} signé(s), {b} refus, {c} en attente', { a: r.yes, b: r.no, c: r.pending })
     : t('{a} pour, {b} contre, {x} abstention(s), {c} en attente', { a: r.yes, b: r.no, x: r.abstention, c: r.pending }));
+  const treaties = await publicData('public_treaties');
   return [heading,
+    treaties.length > 0 && h('div', {}, h('h2', {}, t('Traités publics en vigueur')), treaties.map((x) => h('details', { class: 'card' }, h('summary', {}, x.title), treatyDocument(x)))),
     h('h2', {}, t('Événements de crise')),
     data.events.length ? data.events.map((e) => h('article', { class: 'card' }, h('h3', {}, e.title), h('p', { class: 'text' }, e.body), h('div', { class: 'meta' }, when(e.at)))) : empty(t('Rien cette semaine.')),
     h('h2', {}, t('Votes et signatures')),
@@ -122,7 +128,7 @@ async function journalView() {
 
 // ---- Tableau de bord ----
 // Ce qui attend une action de ce membre (les dossiers sans position sont proposés, pas comptés).
-const todoCount = (d) => (d ? d.documents.filter((x) => !x.voted).length + d.motions.length + d.positions.length + d.invites.length + d.messages.length : 0);
+const todoCount = (d) => (d ? d.documents.filter((x) => !x.voted).length + d.motions.length + d.positions.length + d.invites.length + d.messages.length + (d.treaties?.length || 0) : 0);
 
 async function dashboardView() {
   const heading = title(t('Tableau de bord'), t('Tout ce qui attend votre délégation.'));
@@ -135,7 +141,7 @@ async function dashboardView() {
   const block2 = (name, rows2) => h('section', { class: 'card' }, h('h2', {}, `${name} (${rows2.length})`),
     rows2.length ? h('ul', { class: 'votes' }, rows2) : h('p', { class: 'meta' }, t('Rien en attente.')));
   const kinds = { signature: t('Document'), vote: t('Vote'), amendement: t('Amendement') };
-  const target = (m) => (m.action === 'amend' ? `#/documents/${m.document}` : '#/alliances');
+  const target = (m) => (m.action === 'amend' ? `#/documents/${m.document}` : m.action.startsWith('treaty-') ? '#/traites' : '#/alliances');
 
   return [
     heading,
@@ -143,9 +149,10 @@ async function dashboardView() {
     h('div', { class: 'board' },
       block2(t('Votes et signatures'), data.documents.map((d) => row(`#/${pageOf(d.kind)}/${d.id}`, `${kinds[d.kind]} : ${d.title}`,
         [d.voted ? h('span', { class: 'meta' }, t('vous avez voté, en attente des autres')) : h('span', { class: 'tag' }, t('à voter')), countdown(d)]))),
-      block2(t('Approbations'), [...data.motions.map((m) => row(target(m), m.action === 'amend' ? t('Un amendement à approuver') : t('Une décision d’alliance à approuver'))),
+      block2(t('Approbations'), [...data.motions.map((m) => row(target(m), m.action === 'amend' ? t('Un amendement à approuver') : m.action.startsWith('treaty-') ? t('Une décision sur un traité à approuver') : t('Une décision d’alliance à approuver'))),
         ...data.positions.map((x) => row('#/actualite', t('Position à approuver : {t}', { t: x.title })))]),
       block2(t('Messages non lus'), data.messages.map((m) => row(`#/messages/${m.fromId}`, `${flag(delegationById(m.fromId))} ${m.name}`, h('span', { class: 'tag' }, String(m.count))))),
+      block2(t('Traités à signer'), (data.treaties || []).map((x) => row(`#/traites/${x.id}`, x.title))),
       block2(t('Invitations'), data.invites.map((i) => row('#/alliances', i.name))),
       block2(t('Dossiers sans position'), data.dossiers.map((n) => row('#/actualite', n.title)))),
   ];
@@ -203,7 +210,7 @@ const LEGAL = {
         ['Membres connectés. ', 'Les documents, signatures, votes et débats.'], ['Votre délégation. ', 'Elle seule lit ses votes internes et ses notes ; les messages sont lus par les deux délégations concernées.'],
         ['Bureau et technique. ', 'Le Bureau gère les accès ; les administrateurs techniques de la base peuvent accéder aux données pour la maintenance.']]],
       ['Prestataires', 'GitHub (hébergement et envoi des alertes), Supabase (comptes et données), OVH (messagerie). Certains sont établis hors de l’Union européenne. Les données ne sont jamais vendues ni utilisées à des fins publicitaires.'],
-      ['Durée de conservation', 'Tant que votre compte existe. Vous pouvez le supprimer dans « Ma délégation » : les textes déjà publiés restent sans votre nom. Les alertes envoyées sont effacées après 30 jours, les logs d’activité (qui a fait quoi, lus par le Bureau) après un an.'],
+      ['Durée de conservation', 'Tant que votre compte existe. Vous pouvez le supprimer dans « Ma délégation » : les textes déjà publiés restent sans votre nom. Les alertes envoyées sont effacées après 30 jours, les logs d’activité (qui a fait quoi, lus par le Bureau) après un an. À la fin d’une saison, les résultats sont archivés (avec les noms des membres) et le reste de la simulation est effacé.'],
       ['Vos droits', 'Vous disposez d’un droit d’accès, de rectification, d’effacement, d’opposition, de limitation et de portabilité. Pour l’exercer, écrivez à contact@escld.eu. Vous pouvez aussi introduire une réclamation auprès de la CNIL (cnil.fr).'],
       ['Cookies et mesure d’audience', 'Ce site n’utilise aucun cookie publicitaire ni outil de mesure d’audience. Le navigateur garde seulement votre session, la langue et le mode jour ou nuit.'],
     ]],
@@ -227,7 +234,7 @@ const LEGAL = {
         ['Signed-in members. ', 'Documents, signatures, votes and debates.'], ['Your delegation. ', 'It alone reads its internal votes and notes; messages are read by the two delegations concerned.'],
         ['Board and technical staff. ', 'The Board manages access; technical administrators of the database may access data for maintenance.']]],
       ['Providers', 'GitHub (hosting and sending of alerts), Supabase (accounts and data), OVH (email). Some are established outside the European Union. Data is never sold or used for advertising.'],
-      ['Retention', 'As long as your account exists. You can delete it under “My delegation”: texts already published remain without your name. Sent alerts are erased after 30 days, the activity log (who did what, read by the Board) after one year.'],
+      ['Retention', 'As long as your account exists. You can delete it under “My delegation”: texts already published remain without your name. Sent alerts are erased after 30 days, the activity log (who did what, read by the Board) after one year. At the end of a season, results are archived (with member names) and the rest of the simulation is erased.'],
       ['Your rights', 'You have rights of access, rectification, erasure, objection, restriction and portability. To exercise them, write to contact@escld.eu. You may also lodge a complaint with the CNIL (cnil.fr).'],
       ['Cookies and analytics', 'This site uses no advertising cookies and no analytics. The browser only keeps your session, language and day or night mode.'],
     ]],

@@ -135,3 +135,11 @@ fieldset .check { width: 100%; }
 .table-scroll { overflow-x: auto; }
 table.data { width: 100%; border-collapse: collapse; font-size: 14.5px; }
 table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.treaty { max-width: 80ch; margin-inline: auto; font-size: 15.5px; line-height: 1.7; }
+.treaty h3 { text-align: center; text-transform: uppercase; letter-spacing: .03em; }
+.treaty h4 { margin: 22px 0 8px; font-family: 'Playfair Display', serif; font-size: 17px; color: var(--heading); text-align: center; }
+.treaty-head, .treaty-parties, .treaty-end { text-align: center; font-style: italic; }
+.treaty-head { font-size: 13px; }
+.treaty-end { margin-top: 26px; }
+.signatures { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+.signatures div { display: flex; flex-direction: column; min-width: 180px; padding: 10px 14px; border-top: 2px solid var(--gold); text-align: center; }
