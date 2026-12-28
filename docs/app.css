@@ -62,6 +62,11 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 10px 10px 10px 0; border-bottom: 1px solid var(--line); }
 .member { display: grid; grid-template-columns: minmax(0, 2fr) 1fr 1fr auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); }
 #toast { position: fixed; z-index: 40; bottom: 16px; left: 50%; transform: translateX(-50%); background: #0f1f3b; color: #fff; padding: 12px 20px; border-left: 3px solid var(--gold); max-width: calc(100% - 32px); }
+.sub-nav { background: var(--tint); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.sub-nav-inner { max-width: 1240px; margin: 0 auto; padding: 0 clamp(20px, 5vw, 66px); display: flex; flex-wrap: wrap; align-items: center; gap: 0 28px; }
+.sub-nav a { padding: 13px 0; border-bottom: 2px solid transparent; color: var(--heading); font-size: 15px; font-weight: 500; }
+.sub-nav a[aria-current] { font-weight: 700; border-bottom-color: var(--gold); }
+.sub-nav-label { color: var(--gold-ink); font-size: 14px; font-weight: 700; }
 @media (max-width: 860px) {
   .columns, .columns.reverse, .member { grid-template-columns: minmax(0, 1fr); gap: 24px; }
 }

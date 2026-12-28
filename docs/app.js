@@ -1,6 +1,8 @@
 // Tout le contenu est inséré comme texte (jamais comme HTML).
 const main = document.getElementById('main');
 const nav = document.getElementById('nav');
+const subnav = document.getElementById('subnav');
+const subnavInner = document.getElementById('subnav-inner');
 const toggle = document.querySelector('.menu-toggle');
 let me = null;
 let poll = null;
@@ -459,22 +461,30 @@ async function debatesView(id) {
 }
 
 // ---- Bureau ----
-async function bureauView() {
+async function delegationsView() {
+  const data = await api('admin');
+  return [
+    title(t('Délégations'), t('Réservé au Bureau.')),
+    h('div', { class: 'card' }, h('h2', {}, t('Délégations')),
+      h('p', { class: 'text' }, data.delegations.map((d) => d.name).join(', ') || t('Aucune délégation pour le moment.')),
+      form(t('Créer la délégation'), [field(t('Nom'), input('name', { required: true, maxlength: 60 }))], async (f) => { await api('admin/delegations', Object.fromEntries(f)); await start(); })),
+  ];
+}
+
+async function accessView() {
   const [data, settings] = await Promise.all([api('admin'), supa.settings().catch(() => null)]);
   const delegationName = (id) => data.delegations.find((d) => d.id === id)?.name;
   const where = select('delegationId', data.delegations.map((d) => [d.id, d.name]));
   return [
-    title(t('Bureau'), t('Délégations et accès des membres.')),
+    title(t('Accès des membres'), t('Réservé au Bureau.')),
     settings?.mailer_autoconfirm && h('p', { class: 'notice' }, t('Attention : la confirmation des adresses est désactivée dans Supabase. N’importe qui pourrait s’inscrire avec l’adresse d’un membre. Activez « Confirm email ».')),
-    h('div', { class: 'card' }, h('h2', {}, t('Délégations')),
-      h('p', { class: 'text' }, data.delegations.map((d) => d.name).join(', ') || t('Aucune délégation pour le moment.')),
-      form(t('Créer la délégation'), [field(t('Nom'), input('name', { required: true, maxlength: 60 }))], async (f) => { await api('admin/delegations', Object.fromEntries(f)); await start(); })),
-    data.delegations.length > 0 && h('div', { class: 'card' }, h('h2', {}, t('Autoriser un membre')),
+    data.delegations.length ? h('div', { class: 'card' }, h('h2', {}, t('Autoriser un membre')),
       form(t('Autoriser cette adresse'), [
         field(t('Adresse e-mail'), input('email', { type: 'email', required: true, autocomplete: 'off' })),
         field(t('Délégation'), where),
         field(t('Rôle'), select('role', seatOptions())),
-      ], async (f) => { await api('admin/allow', Object.fromEntries(f)); await render(); toast(t('Adresse autorisée.')); })),
+      ], async (f) => { await api('admin/allow', Object.fromEntries(f)); await render(); toast(t('Adresse autorisée.')); }))
+      : h('p', { class: 'notice' }, h('a', { href: '#/delegations' }, t('Créez d’abord une délégation.'))),
     h('div', { class: 'card' }, h('h2', {}, t('Accès autorisés')),
       data.invites.length ? data.invites.map((i) => h('div', { class: 'member' },
         h('div', {}, i.name || t('Pas encore inscrit'), h('div', { class: 'meta' }, i.email)),
@@ -485,17 +495,23 @@ async function bureauView() {
   ];
 }
 
-const VIEWS = { '': welcomeView, actualite: newsView, delegation: homeView, documents: documentsView, messages: messagesView, debats: debatesView, bureau: bureauView };
+const VIEWS = { '': welcomeView, actualite: newsView, delegation: homeView, documents: documentsView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
 const PUBLIC = ['', 'actualite'];
 let turn = 0;
 
+// En-tête : les pages de tout le monde et des membres. Second bandeau : les pages que seul le Bureau voit.
 function menu(section) {
   const member = me?.user;
+  const bureau = member?.role === 'bureau';
+  const link = ([key, label]) => h('a', { href: `#/${key}`, 'aria-current': key === section ? 'page' : null }, label);
   const links = [['', t('Accueil')], ['actualite', t('Actualité')],
-    member && ['delegation', member.role === 'bureau' ? t('Le Bureau') : t('Ma délégation')], member && ['documents', t('Documents')],
-    member && ['messages', t('Messages')], member && ['debats', t('Débats')], member?.role === 'bureau' && ['bureau', t('Gestion')]].filter(Boolean);
-  nav.replaceChildren(...links.map(([key, label]) => h('a', { href: `#/${key}`, 'aria-current': key === section ? 'page' : null }, label)),
+    member && ['delegation', bureau ? t('Ressources') : t('Ma délégation')], member && ['documents', t('Documents')],
+    member && !bureau && ['messages', t('Messages')], member && ['debats', t('Débats')]].filter(Boolean);
+  nav.replaceChildren(...links.map(link),
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
+  subnav.hidden = !bureau;
+  subnavInner.replaceChildren(...(bureau ? [h('span', { class: 'sub-nav-label' }, t('Bureau')),
+    ...[['delegations', t('Délégations')], ['acces', t('Accès des membres')]].map(link)] : []));
 }
 
 async function render() {
@@ -508,7 +524,7 @@ async function render() {
   // Les bandeaux de titre restent pleine largeur ; le reste va dans une section, comme sur escld.eu.
   const show = (content, wide) => {
     if (current !== turn) return;
-    const nodes = [content].flat().filter(Boolean);
+    const nodes = [content].flat(Infinity).filter(Boolean);
     if (wide) return main.replaceChildren(...nodes);
     const banner = nodes.filter((n) => n.classList.contains('page-hero'));
     main.replaceChildren(...banner, h('div', { class: 'section page' }, h('div', { class: 'section-inner' }, nodes.filter((n) => !banner.includes(n)))));

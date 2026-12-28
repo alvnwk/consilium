@@ -6,6 +6,9 @@ const LANG = (() => {
 })();
 
 const EN = {
+ "Pages du Bureau": "Bureau pages",
+ "Accès des membres": "Member access",
+ "Créez d’abord une délégation.": "Create a delegation first.",
  "Code du Bureau inconnu.": "Unknown Bureau code.",
  "Votre adresse n’est pas autorisée : contactez le Bureau.": "Your address is not authorised: contact the Bureau.",
  "Ce siège est encore occupé : contactez le Bureau.": "This seat is still taken: contact the Bureau.",
