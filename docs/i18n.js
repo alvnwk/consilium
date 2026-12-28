@@ -370,6 +370,8 @@ const EN = {
   'Cette personne n’a pas encore créé son compte.': 'This person has not created their account yet.',
   'Vous ne pouvez pas modifier vos propres droits.': 'You cannot change your own rights.',
   'Droit inconnu.': 'Unknown right.',
+  'Vous devez avoir adhéré à l’association pour participer.': 'You must be a member of the association to take part.',
+  'Adhérer': 'Join',
 };
 
 // t('Délégation : {d}', { d: 'Italie' })
