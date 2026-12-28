@@ -175,6 +175,26 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.equal((await ok(bureau, 'me')).user.role, 'bureau');
   await ok(bureau, 'admin');
 
+  // Nomination au Bureau avec des droits choisis.
+  const name = { p_email: 'chefpl@ex.test', p_permissions: ['votes'] };
+  await refused(/tous les droits/, chefPl, 'set_bureau', name);
+  await ok(bureau, 'set_bureau', name);
+  assert.deepEqual((await ok(chefPl, 'me')).user.permissions, ['votes']);
+  await ok(chefPl, 'create_document', { p_title: 'Vote du suppléant', p_body: '?', p_delegations: [pl.id], p_kind: 'vote' });
+  await refused(/pas ce droit/, chefPl, 'create_debate', { p_title: 't', p_body: 'b' });
+  await refused(/pas ce droit/, chefPl, 'delete_delegation', { p_delegation: it.id });
+  await refused(/pas ce droit/, chefPl, 'allow', { p_email: 'ami@ex.test', p_delegation: it.id, p_role: 'juriste' });
+  await refused(/tous les droits/, chefPl, 'set_bureau', name);
+  const limited = await ok(chefPl, 'admin');
+  assert.deepEqual([limited.bureauCode, limited.bureau.length, limited.invites.length], [null, 0, 0]);
+  await refused(/permission denied/, chefPl, 'seat', { p_email: 'ami@ex.test', p_delegation: it.id, p_role: 'juriste' });
+  await refused(/propres droits/, bureau, 'set_bureau', { p_email: 'bureau@ex.test', p_permissions: [] }).catch(() => {});
+  await ok(bureau, 'set_bureau', { ...name, p_permissions: ['tout'] });
+  const code = (await ok(bureau, 'admin')).bureauCode;
+  await ok(bureau, 'set_bureau', { ...name, p_permissions: [] });
+  assert.equal((await ok(chefPl, 'me')).user.bureau, false);
+  assert.notEqual((await ok(bureau, 'admin')).bureauCode, code, 'le code change quand un accès complet est retiré');
+
   // Suppression d'une délégation : réservée au Bureau, ses membres perdent leur accès.
   await refused(/Bureau/, chefPl, 'delete_delegation', { p_delegation: it.id });
   await ok(bureau, 'delete_delegation', { p_delegation: it.id });

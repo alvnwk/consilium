@@ -28,7 +28,7 @@ function shape(tag, attrs, tip) {
 
 async function mapView() {
   const member = Boolean(me?.user);
-  const bureau = isBureau();
+  const bureau = can('dossiers');
   const [countries, info, dossiers, documents] = await Promise.all([
     worldMap(),
     supa.configured ? supa.open('public_map').catch(() => null) : null,

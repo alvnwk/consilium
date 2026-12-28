@@ -68,6 +68,11 @@ const who = (name, role, delegation) => h('span', { class: 'who' },
   h('span', { class: 'flag', title: delegation?.name || null }, badge(role, delegation)),
   role && roleName(role, delegation), h('strong', {}, name));
 const isBureau = () => Boolean(me?.user && (me.user.bureau ?? me.user.role === 'bureau'));
+// Droits du Bureau : liste vide (null) = tous.
+const can = (permission) => isBureau() && (!me.user.permissions || me.user.permissions.includes(permission));
+const isPresident = () => isBureau() && !me.user.permissions;
+const PERMISSIONS = { delegations: t('Créer et supprimer des délégations'), acces: t('Gérer les accès des membres'), dossiers: t('Ouvrir et clore les dossiers d’actualité'),
+  votes: t('Ouvrir et clore les votes et documents'), debats: t('Ouvrir et présider les débats'), ressources: t('Publier et retirer des ressources') };
 const myDelegation = () => me.delegations.find((d) => d.id === me.user.delegationId);
 
 const field = (label, input) => h('label', {}, h('span', {}, label), input);
@@ -226,7 +231,7 @@ async function welcomeView() {
 // ---- Actualité (publique ; les membres y prennent position) ----
 async function newsView() {
   const member = Boolean(me?.user?.delegationId);
-  const bureau = isBureau();
+  const bureau = can('dossiers');
   const [dossiers, drafts, wire] = await Promise.all([
     supa.configured ? supa.open('public_news') : [],
     member ? api('drafts') : [],
@@ -304,7 +309,7 @@ async function homeView() {
     field(t('Description'), area('body')),
     field(t('Lien (facultatif)'), input('url', { type: 'url', placeholder: 'https://' })),
     field(t('Fichier (facultatif, 2 Mo au plus)'), input('file', { type: 'file' })),
-    isBureau() && field(t('Destinataire'), select('delegationId', [['', t('Toutes les délégations')], ...me.delegations.map((d) => [d.id, d.name])])),
+    can('ressources') && field(t('Destinataire'), select('delegationId', [['', t('Toutes les délégations')], ...me.delegations.map((d) => [d.id, d.name])])),
   ].filter(Boolean), async (data) => {
     const body = Object.fromEntries(data);
     const file = data.get('file');
@@ -378,7 +383,7 @@ async function documentsView(id, kind = 'signature') {
   const count = (d, state) => d.parties.filter((p) => (p.decision || 'attente') === state).length;
   const tally = (d) => (vote ? t('{a} pour, {b} contre, {x} abstention(s), {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), x: count(d, 'abstention'), c: count(d, 'attente') })
     : t('{a} signé(s), {b} refus, {c} en attente', { a: count(d, 'signe'), b: count(d, 'refuse'), c: count(d, 'attente') }));
-  const newDoc = isBureau() && (me.delegations.length ? h('details', { class: 'card' }, h('summary', {}, vote ? t('Ouvrir un vote') : t('Nouveau document à signer')), form(vote ? t('Ouvrir le vote') : t('Soumettre aux délégations'), [
+  const newDoc = can('votes') && (me.delegations.length ? h('details', { class: 'card' }, h('summary', {}, vote ? t('Ouvrir un vote') : t('Nouveau document à signer')), form(vote ? t('Ouvrir le vote') : t('Soumettre aux délégations'), [
     field(t('Titre'), input('title', { required: true, maxlength: 160 })),
     field(vote ? t('Question soumise au vote') : t('Texte'), area('body', { required: true, rows: vote ? 4 : 10 })),
     h('fieldset', {}, h('legend', {}, t('Délégations concernées')), me.delegations.map((d) => h('label', { class: 'check' }, input('d', { type: 'checkbox', value: d.id, checked: true }), `${flag(d)} ${d.name}`))),
@@ -430,7 +435,7 @@ async function documentsView(id, kind = 'signature') {
         h('ul', { class: 'legend' }, states.map((s) => h('li', {}, h('span', { class: `dot ${s}` }), `${labels[s]} : ${count(doc, s)}`))),
         h('ul', { class: 'votes' }, doc.parties.map((p) => h('li', {}, h('span', { class: `dot ${p.decision || 'attente'}` }), `${flag(delegationById(p.delegationId))} `, h('strong', {}, p.delegation), ` ${labels[p.decision || 'attente']}`,
           p.at && h('div', { class: 'meta' }, when(p.at)), p.reason && h('div', { class: 'text' }, p.reason)))),
-        isBureau() && !doc.closed && action(close, async () => { if (confirm(vote ? t('Clore ce vote ?') : t('Clore la signature de ce document ?'))) { await api(`documents/${doc.id}/close`, {}); await render(); } }, 'ghost'),
+        can('votes') && !doc.closed && action(close, async () => { if (confirm(vote ? t('Clore ce vote ?') : t('Clore la signature de ce document ?'))) { await api(`documents/${doc.id}/close`, {}); await render(); } }, 'ghost'),
       )),
     ),
   ];
@@ -481,7 +486,7 @@ async function debatesView(id) {
     const debates = await api('debates');
     return [
       title(t('Débats'), t('Les séances ouvertes par la présidence.')),
-      isBureau() && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un débat')), form(t('Ouvrir la séance'), [
+      can('debats') && h('details', { class: 'card' }, h('summary', {}, t('Ouvrir un débat')), form(t('Ouvrir la séance'), [
         field(t('Sujet'), input('title', { required: true, maxlength: 160 })),
         field(t('Présentation'), area('body', { required: true })),
       ], async (data) => { const r = await api('debates', Object.fromEntries(data)); location.hash = `#/debats/${r.id}`; })),
@@ -501,14 +506,14 @@ async function debatesView(id) {
     h('p', { class: 'card text' }, debate.body),
     box,
     !debate.closed && h('div', { class: 'card' }, form(t('Prendre la parole'), [
-      me.user.delegationId && field(t('Position'), select('stance', [['pour', t('Pour')], ['contre', t('Contre')], ['neutre', t('Neutre')], isBureau() && ['presidence', t('Au titre de la présidence')]].filter(Boolean), 'neutre')),
+      me.user.delegationId && field(t('Position'), select('stance', [['pour', t('Pour')], ['contre', t('Contre')], ['neutre', t('Neutre')], can('debats') && ['presidence', t('Au titre de la présidence')]].filter(Boolean), 'neutre')),
       field(t('Intervention'), area('body', { required: true, maxlength: 4000 })),
     ].filter(Boolean), async (data, node) => {
       await api(`debates/${id}/speeches`, Object.fromEntries(data));
       node.querySelector('textarea').value = '';
       await refresh();
     })),
-    isBureau() && !debate.closed && action(t('Clore le débat'), async () => { if (confirm(t('Clore ce débat ?'))) { await api(`debates/${id}/close`, {}); await render(); } }, 'ghost'),
+    can('debats') && !debate.closed && action(t('Clore le débat'), async () => { if (confirm(t('Clore ce débat ?'))) { await api(`debates/${id}/close`, {}); await render(); } }, 'ghost'),
   ];
 }
 
@@ -570,6 +575,33 @@ function customize(invite) {
   }));
 }
 
+// Cases à cocher des droits ; « Tous les droits » permet aussi de nommer au Bureau.
+function rights(granted, all) {
+  const box = (value, label, checked) => h('label', { class: 'check' }, input('perm', { type: 'checkbox', value, checked }), label);
+  return h('fieldset', {}, h('legend', {}, t('Droits')), box('tout', t('Tous les droits, dont nommer au Bureau'), all),
+    Object.entries(PERMISSIONS).map(([key, label]) => box(key, label, !all && granted.includes(key))));
+}
+
+function bureauCard(data) {
+  const save = async (email, permissions, message) => { await api('admin/bureau', { email, permissions }); await start(); toast(message); };
+  const checked = (form) => {
+    const list = form.getAll('perm');
+    if (!list.length) throw new Error(t('Cochez au moins un droit.'));
+    return list;
+  };
+  const others = data.invites.filter((i) => i.name && !data.bureau.some((b) => b.email.toLowerCase() === i.email));
+  const who = select('email', others.map((i) => [i.email, `${i.name} (${i.email})`]));
+  return h('div', { class: 'card' }, h('h2', {}, t('Membres du Bureau')),
+    data.bureau.map((b) => h('div', { class: 'bureau-row' }, h('strong', {}, b.name), h('div', { class: 'meta' }, b.email),
+      h('div', { class: 'meta' }, b.permissions ? b.permissions.map((p) => PERMISSIONS[p]).join(' · ') : t('Tous les droits')),
+      !b.self && h('details', {}, h('summary', {}, t('Modifier les droits')),
+        form(t('Enregistrer'), [rights(b.permissions || [], !b.permissions)], (f) => save(b.email, checked(f), t('Droits enregistrés.'))),
+        action(t('Retirer du Bureau'), async () => { if (confirm(t('Retirer {n} du Bureau ?', { n: b.name }))) await save(b.email, [], t('Droits enregistrés.')); }, 'danger')))),
+    others.length ? h('details', {}, h('summary', {}, t('Nommer au Bureau')),
+      form(t('Nommer au Bureau'), [field(t('Membre inscrit'), who), rights([], false)], (f) => save(f.get('email'), checked(f), t('Membre nommé au Bureau.'))))
+      : h('p', { class: 'meta' }, t('Pour nommer quelqu’un, il doit d’abord avoir créé son compte.')));
+}
+
 async function accessView() {
   const [data, settings] = await Promise.all([api('admin'), supa.settings().catch(() => null)]);
   const delegationName = (id) => data.delegations.find((d) => d.id === id)?.name;
@@ -583,21 +615,22 @@ async function accessView() {
         field(t('Délégation'), select('delegationId', [['', t('Je ne siège pas')], ...data.delegations.map((d) => [d.id, d.name])], me.user.delegationId || '')),
         field(t('Siège'), select('role', seatOptions(), me.user.delegationId ? me.user.role : 'porte-parole')),
       ], async (f) => { await api('admin/seat', Object.fromEntries(f)); await start(); toast(t('Votre place est enregistrée.')); })),
-    data.delegations.length ? h('div', { class: 'card' }, h('h2', {}, t('Autoriser un membre')),
+    isPresident() && data.bureau && bureauCard(data),
+    can('acces') && (data.delegations.length ? h('div', { class: 'card' }, h('h2', {}, t('Autoriser un membre')),
       form(t('Autoriser cette adresse'), [
         field(t('Adresse e-mail'), input('email', { type: 'email', required: true, autocomplete: 'off' })),
         field(t('Délégation'), where),
         field(t('Rôle'), select('role', seatOptions())),
       ], async (f) => { await api('admin/allow', Object.fromEntries(f)); await render(); toast(t('Adresse autorisée.')); }))
-      : h('p', { class: 'notice' }, h('a', { href: '#/delegations' }, t('Créez d’abord une délégation.'))),
-    h('div', { class: 'card' }, h('h2', {}, t('Accès autorisés')),
+      : h('p', { class: 'notice' }, h('a', { href: '#/delegations' }, t('Créez d’abord une délégation.')))),
+    can('acces') && h('div', { class: 'card' }, h('h2', {}, t('Accès autorisés')),
       data.invites.length ? data.invites.map((i) => h('div', { class: 'member' },
         h('div', {}, who(i.name || t('Pas encore inscrit'), i.role, delegationById(i.delegationId)), h('div', { class: 'meta' }, i.email)),
         h('span', {}, delegationName(i.delegationId)), h('span', {}, seatName(i.role)),
         action(t('Retirer l’accès'), async () => { if (confirm(t('Retirer l’accès de {e} ?', { e: i.email }))) { await api('admin/revoke', { email: i.email }); await render(); } }, 'ghost'),
         customize(i),
       )) : empty(t('Aucune adresse autorisée.'))),
-    h('p', { class: 'meta' }, t('Code réservé aux membres du Bureau : '), h('code', {}, data.bureauCode)),
+    data.bureauCode && h('p', { class: 'meta' }, t('Code réservé aux membres du Bureau : '), h('code', {}, data.bureauCode)),
   ];
 }
 
@@ -617,7 +650,8 @@ function menu(section) {
   };
   nav.replaceChildren(...[['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')]].map(link),
     member ? action(t('Se déconnecter'), leave) : h('a', { class: 'nav-cta', href: '#/connexion', 'aria-current': section === 'connexion' ? 'page' : null }, t('Se connecter')));
-  band(subnav, subnavInner, bureau, t('Bureau'), [['delegations', t('Délégations')], ['acces', t('Accès des membres')]]);
+  const pages = [can('delegations') && ['delegations', t('Délégations')], bureau && ['acces', t('Accès des membres')]].filter(Boolean);
+  band(subnav, subnavInner, pages.length > 0, t('Bureau'), pages);
   band(membernav, membernavInner, Boolean(member), t('Membres'), [['delegation', seated ? t('Ma délégation') : t('Ressources')], ['documents', t('Documents')],
     ['votes', t('Votes')], (seated || !bureau) && ['messages', t('Messages')], ['debats', t('Débats')]].filter(Boolean));
 }

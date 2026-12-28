@@ -96,3 +96,4 @@ Fond de carte : [Natural Earth](https://www.naturalearthdata.com/) (domaine publ
 Lancez la nouvelle version de `supabase.sql` **avant** de publier le site.
 - « Accès des membres » → « Personnaliser » : le Bureau attribue à un membre un emoji, un siège, un intitulé de rôle et une couleur.
 - « Accès des membres » → « Ma place dans la simulation » : un membre du Bureau peut aussi siéger dans une délégation, en gardant ses droits.
+- « Accès des membres » → « Membres du Bureau » : nommer un membre inscrit et choisir ses droits. Retirer « tous les droits » à quelqu’un change le code du Bureau.

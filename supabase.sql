@@ -17,6 +17,8 @@ create table if not exists public.asm_profiles (
 -- Appartenir au Bureau est à part du siège : un membre du Bureau peut aussi siéger dans une délégation.
 alter table public.asm_profiles add column if not exists is_bureau boolean not null default false;
 update public.asm_profiles set is_bureau = true where role = 'bureau';
+-- Droits d’un membre du Bureau ; vide (null) : tous les droits, y compris nommer au Bureau.
+alter table public.asm_profiles add column if not exists permissions text[];
 -- Trois sièges par délégation, un par rôle. Les rôles n'ouvrent aucun droit différent.
 create unique index if not exists asm_one_seat on public.asm_profiles (delegation_id, role) where delegation_id is not null;
 -- Les seules adresses qui peuvent entrer : le Bureau en inscrit une par siège.
@@ -94,6 +96,11 @@ begin
 end $$;
 
 -- Le profil de la personne connectée. p_kind : 'membre' (tout membre), 'bureau' ou 'delegation'.
+create or replace function public.asm_can(p public.asm_profiles, p_permission text)
+returns boolean language sql immutable as $$
+  select p.is_bureau and (p.permissions is null or p_permission = any (p.permissions))
+$$;
+
 create or replace function public.asm_who(p_kind text default 'membre')
 returns public.asm_profiles language plpgsql stable security definer set search_path = public as $$
 declare p public.asm_profiles;
@@ -101,6 +108,10 @@ begin
   select * into p from asm_profiles where user_id = auth.uid();
   if not found then raise exception 'Réservé aux membres du Consilium.'; end if;
   if p_kind = 'bureau' and not p.is_bureau then raise exception 'Réservé au Bureau.'; end if;
+  if p_kind = 'president' and not (p.is_bureau and p.permissions is null) then raise exception 'Réservé au Bureau disposant de tous les droits.'; end if;
+  if p_kind in ('delegations','acces','dossiers','votes','debats','ressources') and not asm_can(p, p_kind) then
+    raise exception 'Réservé au Bureau : vous n’avez pas ce droit.';
+  end if;
   if p_kind = 'delegation' and p.delegation_id is null then raise exception 'Réservé aux membres d’une délégation.'; end if;
   return p;
 end $$;
@@ -143,7 +154,7 @@ begin
   select * into p from asm_profiles where user_id = auth.uid();
   if not found then return jsonb_build_object('user', null); end if;
   return jsonb_build_object(
-    'user', jsonb_build_object('name', p.name, 'role', p.role, 'delegationId', p.delegation_id, 'bureau', p.is_bureau),
+    'user', jsonb_build_object('name', p.name, 'role', p.role, 'delegationId', p.delegation_id, 'bureau', p.is_bureau, 'permissions', p.permissions),
     'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country) order by name), '[]') from asm_delegations),
     'styles', (select coalesce(jsonb_agg(jsonb_build_object('delegationId', delegation_id, 'role', role, 'emoji', emoji, 'title', title, 'color', color)), '[]')
       from asm_invites where coalesce(emoji, title, color) is not null),
@@ -180,7 +191,7 @@ create or replace function public.asm_create_document(p_title text, p_body text,
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_id bigint;
 begin
-  perform asm_who('bureau');
+  perform asm_who('votes');
   if coalesce(jsonb_array_length(p_delegations), 0) = 0 then raise exception 'Choisissez au moins une délégation.'; end if;
   if p_kind is null or p_kind not in ('signature','vote') then raise exception 'Type invalide.'; end if;
   insert into asm_documents (title, body, kind) values (asm_text(p_title, 'Titre', 160), asm_text(p_body, 'Texte', 20000), p_kind) returning id into v_id;
@@ -215,7 +226,7 @@ end $$;
 create or replace function public.asm_close_document(p_document bigint)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  perform asm_who('bureau');
+  perform asm_who('votes');
   update asm_documents set closed = true where id = p_document;
 end $$;
 
@@ -264,7 +275,7 @@ create or replace function public.asm_create_debate(p_title text, p_body text)
 returns jsonb language plpgsql security definer set search_path = public as $$
 declare v_id bigint;
 begin
-  perform asm_who('bureau');
+  perform asm_who('debats');
   insert into asm_debates (title, body) values (asm_text(p_title, 'Sujet', 160), asm_text(p_body, 'Présentation', 5000)) returning id into v_id;
   return jsonb_build_object('id', v_id);
 end $$;
@@ -276,7 +287,7 @@ begin
   select closed into v_closed from asm_debates where id = p_debate for share;
   if v_closed is null then raise exception 'Débat introuvable.'; end if;
   if v_closed then raise exception 'Ce débat est clos.'; end if;
-  if p.is_bureau and (p.delegation_id is null or v_stance = 'presidence') then v_stance := 'presidence';
+  if asm_can(p, 'debats') and (p.delegation_id is null or v_stance = 'presidence') then v_stance := 'presidence';
   elsif p.delegation_id is null then raise exception 'Réservé aux membres d’une délégation.';
   elsif v_stance is null or v_stance not in ('pour','contre','neutre') then raise exception 'Position invalide.';
   end if;
@@ -287,7 +298,7 @@ end $$;
 create or replace function public.asm_close_debate(p_debate bigint)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  perform asm_who('bureau');
+  perform asm_who('debats');
   update asm_debates set closed = true where id = p_debate;
 end $$;
 
@@ -298,17 +309,17 @@ declare p public.asm_profiles := asm_who();
 begin
   return (select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'delegation', g.name, 'title', r.title, 'body', r.body, 'url', r.url,
       'fileName', r.file_name, 'at', r.at, 'author', coalesce(u.name, 'Ancien membre'), 'role', u.role, 'authorDelegationId', u.delegation_id,
-      'canDelete', p.is_bureau or r.user_id is not distinct from p.user_id) order by r.id desc), '[]')
+      'canDelete', asm_can(p, 'ressources') or r.user_id is not distinct from p.user_id) order by r.id desc), '[]')
     from asm_resources r left join asm_profiles u on u.user_id = r.user_id left join asm_delegations g on g.id = r.delegation_id
-    where (p.is_bureau and p.delegation_id is null) or r.delegation_id is null or r.delegation_id = p.delegation_id
-      or (p.is_bureau and r.user_id = p.user_id));
+    where (asm_can(p, 'ressources') and p.delegation_id is null) or r.delegation_id is null or r.delegation_id = p.delegation_id
+      or r.user_id = p.user_id);
 end $$;
 
 create or replace function public.asm_add_resource(p_delegation bigint, p_title text, p_body text, p_url text, p_file_name text, p_file_data text)
 returns void language plpgsql security definer set search_path = public as $$
 declare p public.asm_profiles := asm_who(); v_del bigint; v_url text := asm_text(p_url, 'Lien', 500, true); v_name text;
 begin
-  if p.is_bureau then v_del := p_delegation;
+  if asm_can(p, 'ressources') then v_del := p_delegation;
   elsif p.delegation_id is null then raise exception 'Réservé aux membres d’une délégation.';
   else v_del := p.delegation_id;
   end if;
@@ -326,7 +337,7 @@ returns jsonb language plpgsql stable security definer set search_path = public 
 declare p public.asm_profiles := asm_who(); r public.asm_resources;
 begin
   select * into r from asm_resources where id = p_id
-    and ((p.is_bureau and p.delegation_id is null) or delegation_id is null or delegation_id = p.delegation_id or (p.is_bureau and user_id = p.user_id));
+    and ((asm_can(p, 'ressources') and p.delegation_id is null) or delegation_id is null or delegation_id = p.delegation_id or user_id = p.user_id);
   if not found or r.file_data is null then raise exception 'Fichier introuvable.'; end if;
   return jsonb_build_object('name', r.file_name, 'data', r.file_data);
 end $$;
@@ -335,29 +346,32 @@ create or replace function public.asm_delete_resource(p_id bigint)
 returns void language plpgsql security definer set search_path = public as $$
 declare p public.asm_profiles := asm_who();
 begin
-  delete from asm_resources where id = p_id and (p.is_bureau or user_id = p.user_id);
+  delete from asm_resources where id = p_id and (asm_can(p, 'ressources') or user_id = p.user_id);
   if not found then raise exception 'Vous ne pouvez retirer que vos propres ressources.'; end if;
 end $$;
 
 -- ---- Bureau ----
 create or replace function public.asm_admin()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('bureau');
 begin
-  perform asm_who('bureau');
   return jsonb_build_object(
-    'bureauCode', (select value from asm_settings where key = 'bureau_code'),
+    'bureauCode', (select value from asm_settings where key = 'bureau_code' and p.permissions is null),
+    'bureau', (select coalesce(jsonb_agg(jsonb_build_object('email', u.email, 'name', b.name, 'permissions', b.permissions, 'self', b.user_id = p.user_id) order by b.name), '[]')
+      from asm_profiles b join auth.users u on u.id = b.user_id where b.is_bureau and p.permissions is null),
     'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country) order by name), '[]') from asm_delegations),
-    'invites', (select coalesce(jsonb_agg(jsonb_build_object('email', x.email, 'delegationId', x.delegation_id, 'role', x.role, 'name', p.name, 'emoji', x.emoji, 'title', x.title, 'color', x.color)
+    'invites', (select coalesce(jsonb_agg(jsonb_build_object('email', x.email, 'delegationId', x.delegation_id, 'role', x.role, 'name', m.name, 'emoji', x.emoji, 'title', x.title, 'color', x.color)
         order by g.name, x.role), '[]')
       from asm_invites x join asm_delegations g on g.id = x.delegation_id
-      left join auth.users u on lower(u.email) = x.email left join asm_profiles p on p.user_id = u.id));
+      left join auth.users u on lower(u.email) = x.email left join asm_profiles m on m.user_id = u.id
+      where asm_can(p, 'acces')));
 end $$;
 
 create or replace function public.asm_create_delegation(p_name text)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_name text := asm_text(p_name, 'Nom de la délégation', 60);
 begin
-  perform asm_who('bureau');
+  perform asm_who('delegations');
   if exists (select 1 from asm_delegations where name = v_name) then raise exception 'Cette délégation existe déjà.'; end if;
   insert into asm_delegations (name) values (v_name);
 end $$;
@@ -366,7 +380,7 @@ end $$;
 create or replace function public.asm_delete_delegation(p_delegation bigint)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  perform asm_who('bureau');
+  perform asm_who('delegations');
   if not exists (select 1 from asm_delegations where id = p_delegation) then raise exception 'Délégation introuvable.'; end if;
   delete from asm_votes where delegation_id = p_delegation;
   delete from asm_parties where delegation_id = p_delegation;
@@ -384,11 +398,10 @@ drop function if exists public.asm_new_code(bigint);
 drop function if exists public.asm_set_member(uuid, bigint, text);
 
 -- Autorise une adresse sur un siège, ou change le siège d’une adresse déjà autorisée.
-create or replace function public.asm_allow(p_email text, p_delegation bigint, p_role text)
+create or replace function public.asm_seat(p_email text, p_delegation bigint, p_role text)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_email text := lower(asm_text(p_email, 'Adresse e-mail', 200)); v_user uuid;
 begin
-  perform asm_who('bureau');
   if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' then raise exception 'Adresse e-mail invalide.'; end if;
   if p_role is null or p_role not in ('porte-parole','emissaire','juriste') then raise exception 'Rôle invalide.'; end if;
   if not exists (select 1 from asm_delegations where id = p_delegation) then raise exception 'Délégation introuvable.'; end if;
@@ -401,14 +414,46 @@ begin
   update asm_profiles set delegation_id = p_delegation, role = p_role where user_id = v_user;
 end $$;
 
+create or replace function public.asm_allow(p_email text, p_delegation bigint, p_role text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform asm_who('acces');
+  perform asm_seat(p_email, p_delegation, p_role);
+end $$;
+
 -- Le membre du Bureau prend un siège avec son propre compte, ou le quitte (p_delegation vide).
 create or replace function public.asm_take_seat(p_delegation bigint, p_role text)
 returns void language plpgsql security definer set search_path = public as $$
 declare v_email text := (select lower(email) from auth.users where id = auth.uid());
 begin
   perform asm_who('bureau');
-  if p_delegation is null then perform asm_revoke(v_email);
-  else perform asm_allow(v_email, p_delegation, p_role);
+  if p_delegation is null then
+    delete from asm_invites where email = v_email;
+    update asm_profiles set delegation_id = null, role = 'bureau' where user_id = auth.uid();
+  else perform asm_seat(v_email, p_delegation, p_role);
+  end if;
+end $$;
+
+-- Nommer au Bureau, changer les droits, ou retirer (p_permissions vide). « tout » : tous les droits.
+create or replace function public.asm_set_bureau(p_email text, p_permissions jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare p public.asm_profiles := asm_who('president'); t public.asm_profiles; v text[];
+begin
+  select x.* into t from asm_profiles x join auth.users u on u.id = x.user_id where lower(u.email) = lower(p_email) for update of x;
+  if not found then raise exception 'Cette personne n’a pas encore créé son compte.'; end if;
+  if t.user_id = p.user_id then raise exception 'Vous ne pouvez pas modifier vos propres droits.'; end if;
+  select array_agg(distinct value) into v from jsonb_array_elements_text(coalesce(p_permissions, '[]'));
+  if v is not null and not v <@ array['tout','delegations','acces','dossiers','votes','debats','ressources'] then raise exception 'Droit inconnu.'; end if;
+  -- Qui avait tous les droits a pu lire le code du Bureau : on le change quand il les perd.
+  if t.is_bureau and t.permissions is null and not coalesce('tout' = any (v), false) then
+    update asm_settings set value = asm_code() where key = 'bureau_code';
+  end if;
+  if v is not null then
+    update asm_profiles set is_bureau = true, permissions = case when 'tout' = any (v) then null else v end where user_id = t.user_id;
+  elsif t.delegation_id is not null then
+    update asm_profiles set is_bureau = false, permissions = null where user_id = t.user_id;
+  else
+    delete from asm_profiles where user_id = t.user_id;
   end if;
 end $$;
 
@@ -417,7 +462,7 @@ create or replace function public.asm_set_style(p_email text, p_emoji text, p_ti
 returns void language plpgsql security definer set search_path = public as $$
 declare v_emoji text := asm_text(p_emoji, 'Emoji', 16, true); v_title text := asm_text(p_title, 'Intitulé', 40, true); v_color text := btrim(coalesce(p_color, ''));
 begin
-  perform asm_who('bureau');
+  perform asm_who('acces');
   if v_color <> '' and v_color !~ '^#[0-9a-fA-F]{6}$' then raise exception 'Couleur invalide.'; end if;
   update asm_invites set emoji = nullif(v_emoji, ''), title = nullif(v_title, ''), color = nullif(v_color, '') where email = lower(p_email);
   if not found then raise exception 'Adresse introuvable.'; end if;
@@ -427,7 +472,7 @@ end $$;
 create or replace function public.asm_revoke(p_email text)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  perform asm_who('bureau');
+  perform asm_who('acces');
   delete from asm_invites where email = lower(p_email);
   -- Un membre du Bureau quitte seulement son siège, son compte reste.
   update asm_profiles p set delegation_id = null, role = 'bureau' from auth.users u where u.id = p.user_id and lower(u.email) = lower(p_email) and p.is_bureau;
@@ -458,7 +503,7 @@ create or replace function public.asm_set_country(p_delegation bigint, p_country
 returns void language plpgsql security definer set search_path = public as $$
 declare v text := nullif(upper(btrim(coalesce(p_country, ''))), '');
 begin
-  perform asm_who('bureau');
+  perform asm_who('delegations');
   if v !~ '^[A-Z0-9]{3}$' then raise exception 'Pays inconnu.'; end if;
   if exists (select 1 from asm_delegations where country = v and id <> p_delegation) then raise exception 'Ce pays est déjà représenté par une autre délégation.'; end if;
   update asm_delegations set country = v where id = p_delegation;
@@ -469,7 +514,7 @@ create or replace function public.asm_set_news_country(p_news bigint, p_country 
 returns void language plpgsql security definer set search_path = public as $$
 declare v text := nullif(upper(btrim(coalesce(p_country, ''))), '');
 begin
-  perform asm_who('bureau');
+  perform asm_who('dossiers');
   if v !~ '^[A-Z0-9]{3}$' then raise exception 'Pays inconnu.'; end if;
   update asm_news set country = v where id = p_news;
   if not found then raise exception 'Dossier introuvable.'; end if;
@@ -489,7 +534,7 @@ create or replace function public.asm_create_news(p_title text, p_summary text, 
 returns void language plpgsql security definer set search_path = public as $$
 declare v_url text := asm_text(p_url, 'Lien', 500, true);
 begin
-  perform asm_who('bureau');
+  perform asm_who('dossiers');
   if v_url <> '' and v_url !~* '^https?://' then raise exception 'Le lien doit commencer par http:// ou https://'; end if;
   insert into asm_news (title, summary, url, source) values (asm_text(p_title, 'Titre', 200), asm_text(p_summary, 'Résumé', 2000),
     v_url, asm_text(p_source, 'Source', 80, true));
@@ -498,7 +543,7 @@ end $$;
 create or replace function public.asm_close_news(p_news bigint)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  perform asm_who('bureau');
+  perform asm_who('dossiers');
   update asm_news set closed = true where id = p_news;
 end $$;
 
@@ -536,7 +581,7 @@ do $$ declare f record; begin
   for f in select p.oid::regprocedure as sig, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
            where n.nspname = 'public' and p.proname like 'asm\_%' loop
     execute format('revoke all on function %s from public, anon, authenticated', f.sig);
-    if f.proname not in ('asm_code', 'asm_text', 'asm_who') then
+    if f.proname not in ('asm_code', 'asm_text', 'asm_who', 'asm_can', 'asm_seat') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
     if f.proname in ('asm_public_news', 'asm_public_map') then execute format('grant execute on function %s to anon', f.sig); end if;
