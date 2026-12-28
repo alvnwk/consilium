@@ -99,6 +99,19 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   assert.equal((await news()).positions[0].stance, 'condamne');
   await refused(/déjà adoptée/, thirdFr, 'propose', { p_news: id, p_stance: 'salue', p_body: 'x' });
 
+  // Carte : lisible sans compte, modifiée par le seul Bureau, un pays par délégation.
+  await refused(/Bureau/, chefFr, 'set_country', { p_delegation: fr.id, p_country: 'FRA' });
+  await ok(bureau, 'set_country', { p_delegation: fr.id, p_country: 'fra' });
+  await refused(/déjà représenté/, bureau, 'set_country', { p_delegation: it.id, p_country: 'FRA' });
+  await refused(/Pays inconnu/, bureau, 'set_country', { p_delegation: it.id, p_country: 'Italie' });
+  await refused(/Bureau/, chefFr, 'set_news_country', { p_news: id, p_country: 'CUB' });
+  await ok(bureau, 'set_news_country', { p_news: id, p_country: 'CUB' });
+  const map = await ok(null, 'public_map');
+  assert.equal(map.delegations.find((d) => d.id === fr.id).country, 'FRA');
+  assert.equal(map.dossiers[id], 'CUB');
+  await ok(bureau, 'set_country', { p_delegation: fr.id, p_country: '' });
+  assert.equal((await ok(null, 'public_map')).delegations.find((d) => d.id === fr.id).country, null);
+
   // Le Bureau change un membre de siège.
   await allow('chefpl', pl, 'juriste');
   assert.equal((await ok(chefPl, 'me')).user.role, 'juriste');

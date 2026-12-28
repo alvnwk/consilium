@@ -19,6 +19,8 @@ export async function seed(db, url) {
   const bureau = await register('bureau@demo.test', 'Présidence', rows[0].value);
   for (const name of ['Allemagne', 'Espagne', 'France', 'Italie', 'Pologne']) await rpc(bureau, 'create_delegation', { p_name: name });
   const { delegations } = await rpc(bureau, 'admin');
+  const codes = { Allemagne: 'DEU', Espagne: 'ESP', France: 'FRA', Italie: 'ITA', Pologne: 'POL' };
+  for (const d of delegations) await rpc(bureau, 'set_country', { p_delegation: d.id, p_country: codes[d.name] });
   const chefs = {};
   const second = {};
   for (const d of delegations) {
@@ -40,6 +42,7 @@ export async function seed(db, url) {
 
   await rpc(bureau, 'create_news', { p_title: 'Attaque des États-Unis sur Cuba', p_summary: 'Dossier d’exemple. Quelle position votre délégation adopte-t-elle ?', p_url: '', p_source: '' });
   const [dossier] = await rpc(bureau, 'public_news');
+  await rpc(bureau, 'set_news_country', { p_news: dossier.id, p_country: 'CUB' });
   await rpc(chefs.Espagne, 'propose', { p_news: dossier.id, p_stance: 'deplore', p_body: 'La délégation déplore cette attaque et appelle à la retenue.' });
   const [draft] = await rpc(second.Espagne, 'drafts');
   await rpc(second.Espagne, 'approve', { p_position: draft.id, p_version: draft.version });

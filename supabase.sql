@@ -7,6 +7,9 @@ create table if not exists public.asm_settings (key text primary key, value text
 create table if not exists public.asm_delegations (
   id bigint generated always as identity primary key, name text not null unique);
 alter table public.asm_delegations drop column if exists code; -- anciens codes d’inscription
+-- Carte : pays représenté par une délégation (code à trois lettres, un pays par délégation).
+alter table public.asm_delegations add column if not exists country text;
+create unique index if not exists asm_one_country on public.asm_delegations (country);
 create table if not exists public.asm_profiles (
   user_id uuid primary key references auth.users(id) on delete cascade, name text not null,
   delegation_id bigint references public.asm_delegations(id),
@@ -33,6 +36,8 @@ create table if not exists public.asm_votes (
 create table if not exists public.asm_news (
   id bigint generated always as identity primary key, title text not null, summary text not null, url text not null, source text not null,
   closed boolean not null default false, at timestamptz not null default now());
+-- Carte : pays concerné par un dossier.
+alter table public.asm_news add column if not exists country text;
 create table if not exists public.asm_positions (
   id bigint generated always as identity primary key, news_id bigint not null references public.asm_news(id),
   delegation_id bigint not null references public.asm_delegations(id),
@@ -325,7 +330,7 @@ begin
   perform asm_who('bureau');
   return jsonb_build_object(
     'bureauCode', (select value from asm_settings where key = 'bureau_code'),
-    'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name), '[]') from asm_delegations),
+    'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country) order by name), '[]') from asm_delegations),
     'invites', (select coalesce(jsonb_agg(jsonb_build_object('email', x.email, 'delegationId', x.delegation_id, 'role', x.role, 'name', p.name)
         order by g.name, x.role), '[]')
       from asm_invites x join asm_delegations g on g.id = x.delegation_id
@@ -384,6 +389,36 @@ returns jsonb language sql stable security definer set search_path = public as $
       from asm_positions x join asm_delegations g on g.id = x.delegation_id where x.news_id = n.id and x.adopted_at is not null)
     ) order by n.id desc), '[]') from asm_news n
 $$;
+
+-- ---- Carte ----
+-- Lisible sans compte : les pays représentés et ceux des dossiers. Les signatures restent réservées aux membres.
+create or replace function public.asm_public_map()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'delegations', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name, 'country', country) order by name), '[]') from asm_delegations),
+    'dossiers', (select coalesce(jsonb_object_agg(id, country), '{}') from asm_news where country is not null))
+$$;
+
+create or replace function public.asm_set_country(p_delegation bigint, p_country text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v text := nullif(upper(btrim(coalesce(p_country, ''))), '');
+begin
+  perform asm_who('bureau');
+  if v !~ '^[A-Z0-9]{3}$' then raise exception 'Pays inconnu.'; end if;
+  if exists (select 1 from asm_delegations where country = v and id <> p_delegation) then raise exception 'Ce pays est déjà représenté par une autre délégation.'; end if;
+  update asm_delegations set country = v where id = p_delegation;
+  if not found then raise exception 'Délégation introuvable.'; end if;
+end $$;
+
+create or replace function public.asm_set_news_country(p_news bigint, p_country text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v text := nullif(upper(btrim(coalesce(p_country, ''))), '');
+begin
+  perform asm_who('bureau');
+  if v !~ '^[A-Z0-9]{3}$' then raise exception 'Pays inconnu.'; end if;
+  update asm_news set country = v where id = p_news;
+  if not found then raise exception 'Dossier introuvable.'; end if;
+end $$;
 
 create or replace function public.asm_drafts()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -449,7 +484,7 @@ do $$ declare f record; begin
     if f.proname not in ('asm_code', 'asm_text', 'asm_who') then
       execute format('grant execute on function %s to authenticated', f.sig);
     end if;
-    if f.proname = 'asm_public_news' then execute format('grant execute on function %s to anon', f.sig); end if;
+    if f.proname in ('asm_public_news', 'asm_public_map') then execute format('grant execute on function %s to anon', f.sig); end if;
   end loop;
 end $$;
 

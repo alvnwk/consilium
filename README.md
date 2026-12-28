@@ -78,3 +78,11 @@ Une délégation d'un seul membre ne peut ni signer ni prendre position.
 
 Comptes d'exemple : `bureau@demo.test`, `france@demo.test`… Mot de passe dans `dev/seed.mjs`.
 L'aperçu imite Supabase avec le vrai `supabase.sql` ; il ne remplace pas un essai sur le vrai projet.
+
+## Carte des décisions
+
+La page « Carte » montre les pays représentés, les positions adoptées (public) et les signatures (membres connectés).
+Le Bureau attribue un pays à chaque délégation dans « Délégations », et le pays concerné par un dossier directement sur la carte.
+Après une mise à jour du site, relancez `supabase.sql` dans SQL Editor (aucune donnée n’est perdue).
+
+Fond de carte : [Natural Earth](https://www.naturalearthdata.com/) (domaine public), allégé par `dev/carte.mjs` dans `docs/carte.json`.

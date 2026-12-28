@@ -462,12 +462,33 @@ async function debatesView(id) {
 
 // ---- Bureau ----
 async function delegationsView() {
-  const data = await api('admin');
+  const [data, countries] = await Promise.all([api('admin'), worldMap()]);
+  const setCountry = async (delegationId, country) => api('admin/country', { delegationId, country });
+  const where = countrySelect('country', countries);
+  const name = input('name', { required: true, maxlength: 60 });
+  // Si le nom est celui d'un pays, on le propose d'office sur la carte.
+  name.addEventListener('input', () => { where.value = countryNamed(countries, name.value) || ''; });
   return [
     title(t('Délégations'), t('Réservé au Bureau.')),
     h('div', { class: 'card' }, h('h2', {}, t('Délégations')),
-      h('p', { class: 'text' }, data.delegations.map((d) => d.name).join(', ') || t('Aucune délégation pour le moment.')),
-      form(t('Créer la délégation'), [field(t('Nom'), input('name', { required: true, maxlength: 60 }))], async (f) => { await api('admin/delegations', Object.fromEntries(f)); await start(); })),
+      data.delegations.length ? data.delegations.map((d) => {
+        const choice = countrySelect('country', countries, d.country);
+        choice.addEventListener('change', async () => {
+          try { await setCountry(d.id, choice.value); d.country = choice.value; toast(t('Pays enregistré.')); }
+          catch (error) { choice.value = d.country || ''; toast(error.message); }
+        });
+        return h('label', { class: 'country-row' }, h('strong', {}, d.name), choice);
+      }) : empty(t('Aucune délégation pour le moment.'))),
+    h('div', { class: 'card' }, h('h2', {}, t('Nouvelle délégation')),
+      form(t('Créer la délégation'), [field(t('Nom'), name), field(t('Pays sur la carte'), where)], async () => {
+        const created = name.value.trim();
+        await api('admin/delegations', { name: created });
+        if (where.value) {
+          const { delegations } = await api('admin');
+          await setCountry(delegations.find((d) => d.name === created).id, where.value).catch((error) => toast(error.message));
+        }
+        await start();
+      })),
   ];
 }
 
@@ -495,8 +516,8 @@ async function accessView() {
   ];
 }
 
-const VIEWS = { '': welcomeView, actualite: newsView, delegation: homeView, documents: documentsView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
-const PUBLIC = ['', 'actualite'];
+const VIEWS = { '': welcomeView, carte: mapView, actualite: newsView, delegation: homeView, documents: documentsView, messages: messagesView, debats: debatesView, delegations: delegationsView, acces: accessView };
+const PUBLIC = ['', 'actualite', 'carte'];
 let turn = 0;
 
 // En-tête : les pages de tout le monde et des membres. Second bandeau : les pages que seul le Bureau voit.
@@ -504,7 +525,7 @@ function menu(section) {
   const member = me?.user;
   const bureau = member?.role === 'bureau';
   const link = ([key, label]) => h('a', { href: `#/${key}`, 'aria-current': key === section ? 'page' : null }, label);
-  const links = [['', t('Accueil')], ['actualite', t('Actualité')],
+  const links = [['', t('Accueil')], ['actualite', t('Actualité')], ['carte', t('Carte')],
     member && ['delegation', bureau ? t('Ressources') : t('Ma délégation')], member && ['documents', t('Documents')],
     member && !bureau && ['messages', t('Messages')], member && ['debats', t('Débats')]].filter(Boolean);
   nav.replaceChildren(...links.map(link),

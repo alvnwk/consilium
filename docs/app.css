@@ -74,3 +74,23 @@ th, td { text-align: left; padding: 10px 10px 10px 0; border-bottom: 1px solid v
 @media (max-width: 1080px) {
   .main-nav > button { padding: 14px 4px; border-top: 1px solid var(--line); text-align: left; }
 }
+.map-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-bottom: 14px; }
+.map-bar label { width: auto; flex: 1 1 240px; }
+.map { display: block; width: 100%; height: auto; background: var(--tint); border: 1px solid var(--line); }
+.map .land { stroke: var(--card); stroke-width: .7; vector-effect: non-scaling-stroke; cursor: pointer; }
+.map .chosen { stroke: var(--gold); stroke-width: 2.5; }
+.map .libre, .map .hors { fill: var(--line); }
+.map .pin { fill: var(--gold); stroke: #0f1f3b; stroke-width: 1.5; vector-effect: non-scaling-stroke; cursor: pointer; }
+.map .pin.chosen { fill: #fff; }
+.represente, .sans { fill: #3d63a8; background: #3d63a8; }
+.map .signe, .map .salue, .dot.salue { fill: #3f6b52; background: #3f6b52; }
+.map .refuse, .map .condamne, .dot.condamne { fill: #9b3a3a; background: #9b3a3a; }
+.map .attente { fill: #8b93a3; background: #8b93a3; }
+.map .deplore, .dot.deplore { fill: #c0702b; background: #c0702b; }
+.map .inquiete, .dot.inquiete { fill: #c9a227; background: #c9a227; }
+.map .prend-acte, .dot.prend-acte { fill: #2f8f94; background: #2f8f94; }
+.dot.attente { background: #8b93a3; }
+.dot.hors { background: var(--line); }
+.dot.repere { background: var(--gold); border: 1px solid #0f1f3b; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; padding: 0; margin: 12px 0 24px; font-size: 14px; }
+.country-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }

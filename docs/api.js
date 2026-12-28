@@ -106,6 +106,8 @@ async function api(path, body) {
       const kind = id;
       if (kind === 'allow') return r('allow', { p_email: body.email, p_delegation: Number(body.delegationId), p_role: body.role });
       if (kind === 'revoke') return r('revoke', { p_email: body.email });
+      if (kind === 'country') return r('set_country', { p_delegation: Number(body.delegationId), p_country: body.country });
+      if (kind === 'news-country') return r('set_news_country', { p_news: Number(body.newsId), p_country: body.country });
       return r('create_delegation', { p_name: body.name });
     }
     default: throw new Error(`Appel inconnu : ${path}`);
