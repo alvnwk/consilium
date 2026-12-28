@@ -52,7 +52,7 @@ async function mapView() {
     if (doc) {
       const party = doc.parties.find((p) => p.delegationId === delegation.id);
       const state = party && (party.decision || 'attente');
-      return party ? [state, DECISIONS[state]] : ['hors', t('Non concerné')];
+      return party ? [state, decisions(doc.kind)[state]] : ['hors', t('Non concerné')];
     }
     return ['represente', t('Représenté')];
   }
@@ -70,9 +70,9 @@ async function mapView() {
       delegation && h('div', {}, h('h3', {}, t('Positions adoptées')),
         positions.length ? positions.map((p) => h('blockquote', { class: `position ${p.stance}` }, h('strong', {}, `${POSITIONS[p.stance]} · ${p.news}`), h('p', { class: 'text' }, p.body)))
           : h('p', { class: 'meta' }, t('Aucune position adoptée.'))),
-      delegation && member && signed.length > 0 && h('div', {}, h('h3', {}, t('Signatures')), h('ul', { class: 'votes' }, signed.map((d) => {
+      delegation && member && signed.length > 0 && h('div', {}, h('h3', {}, t('Signatures et votes')), h('ul', { class: 'votes' }, signed.map((d) => {
         const state = d.parties.find((p) => p.delegationId === delegation.id).decision || 'attente';
-        return h('li', {}, h('span', { class: `dot ${state}` }), h('a', { href: `#/documents/${d.id}` }, d.title), ` ${DECISIONS[state]}`);
+        return h('li', {}, h('span', { class: `dot ${state}` }), h('a', { href: `#/${pageOf(d.kind)}/${d.id}` }, d.title), ` ${decisions(d.kind)[state]}`);
       }))),
       delegation && !member && h('p', { class: 'meta' }, t('Les signatures sont visibles des membres connectés.')),
       about.length > 0 && h('div', {}, h('h3', {}, t('Dossiers sur ce pays')), h('ul', { class: 'votes' }, about.map((n) => h('li', {},
@@ -88,7 +88,7 @@ async function mapView() {
 
     const view = select('show', [['', t('Les pays représentés')],
       ...dossiers.map((n) => [`dossier:${n.id}`, t('Dossier : {t}', { t: n.title })]),
-      ...documents.map((d) => [`doc:${d.id}`, t('Document : {t}', { t: d.title })])], mapState.show);
+      ...documents.map((d) => [`doc:${d.id}`, t(d.kind === 'vote' ? 'Vote : {t}' : 'Document : {t}', { t: d.title })])], mapState.show);
     view.addEventListener('change', () => update({ show: view.value }));
 
     const svg = shape('svg', { viewBox: ZOOMS[mapState.zoom], class: 'map', 'aria-label': t('Carte du monde') });
@@ -119,7 +119,7 @@ async function mapView() {
     }
 
     const legend = (dossier ? [...Object.entries(POSITIONS), ['sans', t('Sans position')]]
-      : doc ? [['signe', DECISIONS.signe], ['refuse', DECISIONS.refuse], ['attente', DECISIONS.attente]]
+      : doc ? (doc.kind === 'vote' ? Object.entries(CHOICES) : Object.entries(DECISIONS))
         : [['represente', t('Représenté')]]).concat([['repere', t('Pays concerné par un dossier')]]);
 
     let concerned = null;

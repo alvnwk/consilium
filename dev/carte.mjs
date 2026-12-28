@@ -46,7 +46,9 @@ const countries = source.features.filter((f) => f.properties.ADM0_A3 !== 'ATA').
     }).join('');
   const [x, y] = project([p.LABEL_X, p.LABEL_Y]);
   // t : pays trop petit pour être repéré sans un point.
-  return { c: p.ADM0_A3, n: p.NAME_FR, e: p.NAME_EN, x: num(x), y: num(y), t: area(rings[0]) < 4 ? 1 : 0, d };
+  // a : code à deux lettres, pour le drapeau.
+  const a = /^[A-Z]{2}$/.test(p.ISO_A2_EH) ? p.ISO_A2_EH : '';
+  return { c: p.ADM0_A3, a, n: p.NAME_FR, e: p.NAME_EN, x: num(x), y: num(y), t: area(rings[0]) < 4 ? 1 : 0, d };
 });
 writeFileSync(new URL('../docs/carte.json', import.meta.url), JSON.stringify(countries));
 console.log(`${countries.length} pays écrits dans docs/carte.json`);

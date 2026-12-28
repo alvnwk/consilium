@@ -86,3 +86,12 @@ Le Bureau attribue un pays à chaque délégation dans « Délégations », et l
 Après une mise à jour du site, relancez `supabase.sql` dans SQL Editor (aucune donnée n’est perdue).
 
 Fond de carte : [Natural Earth](https://www.naturalearthdata.com/) (domaine public), allégé par `dev/carte.mjs` dans `docs/carte.json`.
+
+## Votes, drapeaux et suppression
+
+- « Votes » : le Bureau ouvre une question ; chaque délégation vote pour, contre ou abstention (2 voix sur 3) et l’hémicycle montre le résultat.
+- Devant chaque nom : le drapeau de la délégation (d’après son pays sur la carte) puis le rôle dans la couleur du pays (réglée dans `docs/couleurs.js`), puis le nom. Sous Windows, les drapeaux s’affichent sous forme de deux lettres.
+- « Délégations » permet de supprimer une délégation : ses accès, messages, votes, positions et ressources sont effacés, sans retour possible.
+
+Lancez la nouvelle version de `supabase.sql` **avant** de publier le site.
+- « Accès des membres » → « Personnaliser » : le Bureau attribue à un membre un emoji, un siège, un intitulé de rôle et une couleur.

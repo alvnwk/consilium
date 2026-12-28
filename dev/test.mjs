@@ -66,7 +66,7 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
 
   const doc = (await ok(bureau, 'create_document', { p_title: 'Traité', p_body: 'Texte', p_delegations: [fr.id, it.id] })).id;
   const vote = (p_choice, p_reason = '') => ({ p_document: doc, p_choice, p_reason });
-  const party = async (token, name) => (await ok(token, 'documents_list'))[0].parties.find((x) => x.delegation === name);
+  const party = async (token, name) => (await ok(token, 'documents_list')).find((d) => d.id === doc).parties.find((x) => x.delegation === name);
   await refused(/pas partie/, chefPl, 'vote', vote('signe'));
   await refused(/Motif/, chefIt, 'vote', vote('refuse'));
   await ok(chefFr, 'vote', vote('signe'));
@@ -98,6 +98,14 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
   await ok(delFr, 'approve', { p_position: draft.id, p_version: draft.version });
   assert.equal((await news()).positions[0].stance, 'condamne');
   await refused(/déjà adoptée/, thirdFr, 'propose', { p_news: id, p_stance: 'salue', p_body: 'x' });
+
+  // Votes : trois choix, sans motif obligatoire ; un document ne permet pas l'abstention.
+  await refused(/Vote invalide/, chefPl, 'vote', { p_document: doc, p_choice: 'abstention', p_reason: '' });
+  const poll = (await ok(bureau, 'create_document', { p_title: 'Vote', p_body: 'Question ?', p_delegations: [fr.id, it.id], p_kind: 'vote' })).id;
+  for (const token of [chefIt, delIt]) await ok(token, 'vote', { p_document: poll, p_choice: 'abstention', p_reason: '' });
+  const result = (await ok(chefFr, 'documents_list')).find((d) => d.id === poll);
+  assert.equal(result.kind, 'vote');
+  assert.equal(result.parties.find((x) => x.delegationId === it.id).decision, 'abstention');
 
   // Carte : lisible sans compte, modifiée par le seul Bureau, un pays par délégation.
   await refused(/Bureau/, chefFr, 'set_country', { p_delegation: fr.id, p_country: 'FRA' });
@@ -143,4 +151,19 @@ test('comptes, droits, signatures, messages, débats, ressources, suppression', 
 
   await ok(chefFr, 'delete_account');
   assert.equal((await party(bureau, 'France')).decision, 'signe');
+
+  // Personnalisation : réservée au Bureau, visible des membres.
+  const style = { p_email: 'chefpl@ex.test', p_emoji: '🦅', p_title: 'Ambassadeur', p_color: '#aa0000' };
+  await refused(/Bureau/, chefPl, 'set_style', style);
+  await refused(/Couleur/, bureau, 'set_style', { ...style, p_color: 'red' });
+  await ok(bureau, 'set_style', style);
+  assert.equal((await ok(chefPl, 'me')).styles.find((s) => s.delegationId === pl.id).title, 'Ambassadeur');
+  await ok(bureau, 'set_style', { ...style, p_emoji: '', p_title: '', p_color: '' });
+  assert.equal((await ok(chefPl, 'me')).styles.length, 0);
+
+  // Suppression d'une délégation : réservée au Bureau, ses membres perdent leur accès.
+  await refused(/Bureau/, chefPl, 'delete_delegation', { p_delegation: it.id });
+  await ok(bureau, 'delete_delegation', { p_delegation: it.id });
+  assert.equal((await ok(chefIt, 'me')).user, null);
+  assert.ok((await ok(bureau, 'admin')).delegations.every((d) => d.id !== it.id));
 });

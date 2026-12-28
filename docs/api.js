@@ -79,7 +79,7 @@ async function api(path, body) {
   switch (name) {
     case 'me': return r('me');
     case 'documents':
-      if (!id) return body ? r('create_document', { p_title: body.title, p_body: body.body, p_delegations: body.delegationIds.map(Number) }) : r('documents_list');
+      if (!id) return body ? r('create_document', { p_title: body.title, p_body: body.body, p_delegations: body.delegationIds.map(Number), p_kind: body.kind || 'signature' }) : r('documents_list');
       if (sub === 'close') return r('close_document', { p_document: n });
       return r('vote', { p_document: n, p_choice: body.choice, p_reason: body.reason });
     case 'messages': return body ? r('send_message', { p_other: n, p_body: body.body }) : r('messages_list', { p_other: n });
@@ -105,9 +105,11 @@ async function api(path, body) {
       if (!id) return r('admin');
       const kind = id;
       if (kind === 'allow') return r('allow', { p_email: body.email, p_delegation: Number(body.delegationId), p_role: body.role });
+      if (kind === 'style') return r('set_style', { p_email: body.email, p_emoji: body.emoji, p_title: body.title, p_color: body.color });
       if (kind === 'revoke') return r('revoke', { p_email: body.email });
       if (kind === 'country') return r('set_country', { p_delegation: Number(body.delegationId), p_country: body.country });
       if (kind === 'news-country') return r('set_news_country', { p_news: Number(body.newsId), p_country: body.country });
+      if (kind === 'delete-delegation') return r('delete_delegation', { p_delegation: Number(body.delegationId) });
       return r('create_delegation', { p_name: body.name });
     }
     default: throw new Error(`Appel inconnu : ${path}`);

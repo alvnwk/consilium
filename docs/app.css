@@ -50,8 +50,6 @@ textarea { resize: vertical; }
 .page .wire a { display: block; text-decoration: none; }
 .wire button { margin-top: 8px; }
 .seats, .votes { list-style: none; padding: 0; }
-.seats li { display: grid; grid-template-columns: auto 1fr; gap: 0 10px; padding: 10px 0; border-top: 1px solid var(--line); }
-.seats .meta { grid-column: 1 / -1; }
 .votes li { padding: 10px 0; border-top: 1px solid var(--line); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
 .hemicycle { width: 100%; height: auto; }
@@ -93,4 +91,22 @@ th, td { text-align: left; padding: 10px 10px 10px 0; border-bottom: 1px solid v
 .dot.hors { background: var(--line); }
 .dot.repere { background: var(--gold); border: 1px solid #0f1f3b; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; padding: 0; margin: 12px 0 24px; font-size: 14px; }
-.country-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.country-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.seat.abstention, .dot.abstention, .map .abstention { fill: #c9a227; background: #c9a227; }
+.seat-flag { font-size: 17px; text-anchor: middle; }
+.who { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+@media (max-width: 560px) {
+  .sub-nav-inner { gap: 0 12px; padding: 0 14px; }
+  .sub-nav a { font-size: 14px; padding: 10px 0; }
+  .sub-nav-label { display: none; }
+  .country-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .country-row strong { grid-column: 1 / -1; }
+}
+.seats li { padding: 10px 0; border-top: 1px solid var(--line); }
+.role { font-size: 14px; font-weight: 700; color: var(--country, var(--heading)); }
+.role.bureau { color: var(--gold-ink); }
+:root[data-theme="night"] .role:not(.bureau) { color: color-mix(in srgb, var(--country, #c9d4ea) 55%, #fff); }
+.page .list a[aria-current] .role { color: #fff; }
+.custom { grid-column: 1 / -1; }
+.custom form { max-width: 420px; }
+input[type=color] { height: 48px; padding: 4px; }

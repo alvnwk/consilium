@@ -40,6 +40,11 @@ export async function seed(db, url) {
   for (const token of [chefs.Italie, second.Italie]) await rpc(token, 'vote', { p_document: doc.id, p_choice: 'signe', p_reason: '' });
   for (const token of [chefs.Pologne, second.Pologne]) await rpc(token, 'vote', { p_document: doc.id, p_choice: 'refuse', p_reason: 'Le délai d’un an nous paraît irréaliste.' });
 
+  const poll = await rpc(bureau, 'create_document', { p_title: 'Élargissement du Conseil', p_body: 'Faut-il ouvrir le Conseil à de nouvelles délégations ?', p_delegations: delegations.map((d) => d.id), p_kind: 'vote' });
+  for (const [name, choice] of [['France', 'signe'], ['Italie', 'signe'], ['Pologne', 'refuse'], ['Allemagne', 'abstention']]) {
+    for (const token of [chefs[name], second[name]]) await rpc(token, 'vote', { p_document: poll.id, p_choice: choice, p_reason: '' });
+  }
+
   await rpc(bureau, 'create_news', { p_title: 'Attaque des États-Unis sur Cuba', p_summary: 'Dossier d’exemple. Quelle position votre délégation adopte-t-elle ?', p_url: '', p_source: '' });
   const [dossier] = await rpc(bureau, 'public_news');
   await rpc(bureau, 'set_news_country', { p_news: dossier.id, p_country: 'CUB' });
