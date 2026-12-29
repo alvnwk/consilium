@@ -1,7 +1,37 @@
 {
  "source": "ONU Info",
- "updated": 1798469092673,
+ "updated": 1798503184126,
  "items": [
+  {
+   "title": "Afghanistan : la crise humanitaire devrait s’aggraver en 2027",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160077",
+   "summary": "Plus de 16 millions d'Afghans devraient avoir besoin d’une aide humanitaire en 2027, selon le bureau des affaires humanitaires des Nations Unies (OCHA). L'agence indique que la réduction des financements, le retours massif de réfugiés afghans, l’insécurité alimentaire, la sécheresse et les restrictions imposées aux femmes devraient aggraver une situation déjà précaire.",
+   "at": 1798459200000
+  },
+  {
+   "title": "Santé mondiale : 12 raisons d’être optimiste en 2027",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160076",
+   "summary": "Malgré les conflits, les catastrophes et les difficultés de financement qui continuent de peser sur le secteur de la santé mondiale, l’année 2026 a été marquée par d’importants progrès dans la prévention et le traitement des maladies. L'Organisation mondiale de la Santé (OMS) souligne 12 raisons d’envisager avec optimisme l’avenir de la santé mondiale.",
+   "at": 1798459200000
+  },
+  {
+   "title": "Enfants dans les guerres : 30 ans d’efforts, des violations toujours plus massives",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160075",
+   "summary": "Du Soudan à Gaza, en passant par Haïti et l’Ukraine, les enfants continuent de payer un lourd tribut aux conflits armés. Trente ans après la publication d’un rapport fondateur sur leur sort en temps de guerre, l’ONU dénonce une nouvelle année dévastatrice et presse les États de faire de la protection de l’enfance une priorité politique et financière.",
+   "at": 1798459200000
+  },
+  {
+   "title": "L’ONU dénonce la montée des persécutions contre les personnes LGBTQ+",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160074",
+   "summary": "Au Sénégal, plusieurs centaines de personnes ont été arrêtées depuis février. En Turquie, les interpellations se multiplient et les autorités cherchent à faire fermer des associations de défense des minorités sexuelles. Au Ghana, un texte adopté par le parlement menace d’étendre la répression à ceux qui défendent leurs droits.",
+   "at": 1798459200000
+  },
+  {
+   "title": "Frappes américaines sur Cuba : Guterres dénonce une violation du droit international",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160073",
+   "summary": "Après les frappes menées tôt lundi par l’armée américaine contre Cuba, le chef de l’ONU a fermement condamné l’intervention. Alors que le président des États-Unis Donald Trump brandit la menace d’une nouvelle offensive contre l’île des Caraïbes, António Guterres presse Washington et La Havane de privilégier la voie diplomatique.",
+   "at": 1798459200000
+  },
   {
    "title": "Au Yémen, des femmes contraintes d’accoucher sur le bord de la route",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160072",
@@ -60,36 +90,6 @@
    "title": "Catherine Pollard nommée Secrétaire générale par intérim de l'ONU",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160062",
    "summary": "La haute responsable Catherine Pollard devient la première femme à prendre les rênes des Nations Unies, après avoir été nommée mercredi Secrétaire générale par intérim pour une période de deux mois, à compter du 1er janvier 2027.",
-   "at": 1798027200000
-  },
-  {
-   "title": "Haïti : à Carrefour, des milliers d’habitants pris au piège des violences armées",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160061",
-   "summary": "Alors que plus de 39 000 personnes ont fui depuis la fin novembre les violences à Carrefour, en périphérie de la capitale haïtienne Port-au-Prince, des milliers d’autres restent piégées, privées d’eau potable, de nourriture et de soins. L’ONU et ses partenaires humanitaires ont lancé, mercredi, un appel de fonds de plus de 60 millions de dollars pour venir en aide à la population.",
-   "at": 1798027200000
-  },
-  {
-   "title": "Iran : un an après le soulèvement populaire, la répression s’intensifie",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160059",
-   "summary": "Près d’un an après le début des manifestations contre la vie chère en Iran, la mission internationale indépendante d’enquête de l’ONU alerte sur le durcissement de la répression. Selon ses experts, Téhéran instrumentalise le conflit avec les États-Unis et Israël pour étouffer toute contestation, à coups de lois répressives, d’arrestations arbitraires et de condamnations à mort.",
-   "at": 1798027200000
-  },
-  {
-   "title": "Ukraine : Guterres appelle à transformer la trêve de Noël en cessez-le-feu",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160060",
-   "summary": "À quelques jours de la fin de son mandat, le chef de l’ONU exhorte Kiev et Moscou à mettre à profit les pauses annoncées pour Noël et le Nouvel An afin de négocier un véritable cessez-le-feu. Il presse aussi les donateurs de financer davantage l’aide humanitaire en 2027, alors que 31 millions de personnes dans le besoin sont restées sans assistance cette année.",
-   "at": 1798027200000
-  },
-  {
-   "title": "Ebola : le Kenya tourne la page de l’épidémie, la RDC peine à l’endiguer",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160058",
-   "summary": "Après 42 jours sans nouveau cas confirmé, le Kenya a officiellement déclaré la fin de l’épidémie d’Ebola sur son territoire. L’Organisation mondiale de la santé (OMS) a salué mercredi ce succès, tout en appelant à ne pas baisser la garde : dans l’est de la République démocratique du Congo, où le virus a fait plus de 6 800 morts, la recrudescence des violences armées compromet les efforts pour enrayer sa propagation.",
-   "at": 1798027200000
-  },
-  {
-   "title": "Soudan : dans l’État du Nil Bleu, près de 380 000 personnes contraintes de fuir",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160057",
-   "summary": "Au Darfour, dans le Kordofan et dans l’État du Nil Bleu, les combats continuent de faire fuir les populations et coupent des communautés entières d'un accès à l'aide. Depuis le début de l’année, l’escalade des violences dans le seul État du Nil Bleu, dans le sud-est du pays, a provoqué le déplacement de plus de 378 000 personnes, selon les estimations de l'ONU.",
    "at": 1798027200000
   }
  ]
