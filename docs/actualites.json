@@ -1,7 +1,13 @@
 {
  "source": "ONU Info",
- "updated": 1798503184126,
+ "updated": 1798559519748,
  "items": [
+  {
+   "title": "Haïti : l’ONU appelle à restaurer la paix et la sécurité et à accélérer le relèvement du pays",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160079",
+   "summary": "La Vice-secrétaire générale des Nations Unies a réaffirmé la solidarité de l’ONU avec Haïti et a appelé à la stabilité à l’issue d’une visite dans ce pays des Caraïbes qui continue de faire face à une crise sécuritaire, politique et humanitaire qui ne cesse de s’aggraver.",
+   "at": 1798545600000
+  },
   {
    "title": "Afghanistan : la crise humanitaire devrait s’aggraver en 2027",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160077",
@@ -85,12 +91,6 @@
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160064",
    "summary": "Des rançongiciels aux centres d’escroquerie d’Asie du Sud-Est, les réseaux criminels exploitent les technologies numériques pour étendre leurs activités au-delà des frontières. Deux ans après l’adoption de la Convention des Nations Unies contre la cybercriminalité, l’ONU a appelé jeudi les États à accélérer sa ratification et à renforcer leur coopération judiciaire.",
    "at": 1798113600000
-  },
-  {
-   "title": "Catherine Pollard nommée Secrétaire générale par intérim de l'ONU",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160062",
-   "summary": "La haute responsable Catherine Pollard devient la première femme à prendre les rênes des Nations Unies, après avoir été nommée mercredi Secrétaire générale par intérim pour une période de deux mois, à compter du 1er janvier 2027.",
-   "at": 1798027200000
   }
  ]
 }
