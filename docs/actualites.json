@@ -1,7 +1,13 @@
 {
  "source": "ONU Info",
- "updated": 1798582491645,
+ "updated": 1798655385399,
  "items": [
+  {
+   "title": "RDC : six ménages sur dix peinent à se nourrir, les enfants durement touchés",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160086",
+   "summary": "En République démocratique du Congo (RDC), 62 % des ménages sont confrontés à l'insécurité alimentaire, dont 11 % sous une forme sévère, selon une enquête du Programme alimentaire mondial (PAM) et des autorités congolaises. Les enfants et les populations déracinées paient un lourd tribut à cette crise, nourrie par la pauvreté, les conflits, les chocs climatiques et les épidémies.",
+   "at": 1798632000000
+  },
   {
    "title": "En Afrique, le trafic de drogue devient une menace pour les Etats",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160085",
@@ -85,12 +91,6 @@
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160069",
    "summary": "Parmi les 22 personnes qui assurent le fonctionnement du plus grand des cinq entrepôts d’aide d’urgence des Nations Unies, situé à Dubaï, figurent des humanitaires chevronnés qui ont participé à des opérations de terrain aux quatre coins du monde.",
    "at": 1798286400000
-  },
-  {
-   "title": "Au Yémen ravagé par la guerre, l’OMS soutient les équipes médicales d’urgence",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160068",
-   "summary": "Alors que le conflit au Yémen s’enlise, les services de santé, mis à rude épreuve, continueront de bénéficier d’un soutien médical spécialisé dont ils ont cruellement besoin dans trois gouvernorats du pays, a annoncé jeudi l’Organisation mondiale de la santé (OMS).",
-   "at": 1798113600000
   }
  ]
 }
