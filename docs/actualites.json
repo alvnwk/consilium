@@ -1,7 +1,25 @@
 {
  "source": "ONU Info",
- "updated": 1798734503172,
+ "updated": 1798756847698,
  "items": [
+  {
+   "title": "Soudan : l’escalade des combats fait craindre une contagion régionale",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160098",
+   "summary": "L’intensification des combats dans l’est du Soudan, notamment dans l’État du Gedaref et le long de la frontière avec l’Éthiopie, fait craindre une extension régionale du conflit. Alors que des milliers de personnes ont déjà fui les violences, le chef des droits de l’homme de l’ONU, Volker Türk, appelle les belligérants et les acteurs internationaux à agir d’urgence pour éviter une nouvelle catastrophe humanitaire.",
+   "at": 1798718400000
+  },
+  {
+   "title": "Agriculture à Gaza : premiers signes d’une reprise sur des terres ravagées",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160093",
+   "summary": "Dans la bande de Gaza, des agriculteurs recommencent à cultiver malgré l'ampleur des destructions causées par le conflit. Une évaluation des Nations Unies recense 221 hectares mis ou remis en culture. Un sursaut fragile, alors que seuls 3,2 % des terres agricoles sont disponibles pour la culture et que l'accès aux parcelles demeure entravé.",
+   "at": 1798718400000
+  },
+  {
+   "title": "Ukraine : l’ONU appelle à respecter la trêve du Nouvel An",
+   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160097",
+   "summary": "À l’occasion de la trêve du Nouvel An entrée en vigueur dans la nuit de mercredi à jeudi, le chef des droits de l’homme de l’ONU, Volker Türk, a appelé la Russie et l’Ukraine à respecter pleinement le cessez-le-feu afin d’offrir un répit indispensable aux populations civiles, durement éprouvées par près de cinq années de guerre.",
+   "at": 1798718400000
+  },
   {
    "title": "Gaza et Cisjordanie : les violences et les morts se poursuivent malgré le cessez-le-feu",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160096",
@@ -73,24 +91,6 @@
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160080",
    "summary": "489 milliards de dollars : c'est la valeur du commerce mondial du bois, de la pâte à papier et des produits papetiers en 2025. Après la forte baisse de 2023 et une légère reprise en 2024, les échanges se stabilisent, avec une hausse de 0,3 %. Mais derrière cette stabilité se dessinent d'importants changements dans la production, la consommation et les échanges, selon l'Organisation des Nations Unies pour l'alimentation et l'agriculture (FAO).",
    "at": 1798545600000
-  },
-  {
-   "title": "Frappes contre Cuba : Washington se défend devant le Conseil de sécurité",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160078",
-   "summary": "Au lendemain de l’attaque américaine contre Cuba, les représentants des deux pays se sont livrés à une virulente passe d’armes mardi, au Conseil de sécurité de l’ONU. Alors que Washington justifie son intervention au nom de sa sécurité nationale, La Havane affiche sa détermination à se défendre. La France et le Royaume-Uni ont exprimé, en des termes mesurés, leur désaccord avec Washington.",
-   "at": 1798545600000
-  },
-  {
-   "title": "Haïti : sans relèvement, pas de paix durable",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160079",
-   "summary": "La paix ne pourra être durable en Haïti sans sécurité, mais aussi sans services publics, emplois et perspectives pour la population. C’est le message porté par la Vice-Secrétaire générale des Nations Unies, Amina J. Mohammed, à l’issue d’une visite de trois jours dans ce pays des Caraïbes, plongé dans une crise sécuritaire, politique et humanitaire qui ne cesse de s’aggraver.",
-   "at": 1798545600000
-  },
-  {
-   "title": "Afghanistan : la crise humanitaire devrait s’aggraver en 2027",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160077",
-   "summary": "Plus de 16 millions d'Afghans devraient avoir besoin d’une aide humanitaire en 2027, selon le bureau des affaires humanitaires des Nations Unies (OCHA). L'agence indique que la réduction des financements, le retours massif de réfugiés afghans, l’insécurité alimentaire, la sécheresse et les restrictions imposées aux femmes devraient aggraver une situation déjà précaire.",
-   "at": 1798459200000
   }
  ]
 }
