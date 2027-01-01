@@ -1,7 +1,13 @@
 {
  "source": "ONU Info",
- "updated": 1798756847698,
+ "updated": 1798836799642,
  "items": [
+  {
+   "title": "« Deepfakes » : quand prouver la vérité devient plus difficile que de créer un mensonge",
+   "url": "https://news.un.org/feed/view/fr/story/2027/01/1160081",
+   "summary": "Une écolière dont une photo à caractère sexuel a été fabriquée sans son consentement. Des parents confrontés à une vidéo montrant leur fille enlevée, alors que l’enlèvement n’a jamais eu lieu. Un ministre des Affaires étrangères auquel on prête des propos qu’il n’a jamais tenus. Bienvenue dans l’ère des « deepfakes » (hypertrucages), où ce que l’on voit et entend ne constitue plus nécessairement une preuve de vérité.",
+   "at": 1798804800000
+  },
   {
    "title": "Soudan : l’escalade des combats fait craindre une contagion régionale",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160098",
@@ -84,12 +90,6 @@
    "title": "Moyen-Orient : faute de financements, des millions de personnes privées de soins",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160084",
    "summary": "De l’Afghanistan au Soudan, en passant par la Syrie et le Yémen, le manque de financements humanitaires fragilise les systèmes de santé et menace directement des vies dans la région de la Méditerranée orientale. À l’approche de 2027, l’Organisation mondiale de la Santé (OMS) alerte sur la fermeture de structures médicales, la réduction des équipes soignantes et l’interruption de soins essentiels.",
-   "at": 1798545600000
-  },
-  {
-   "title": "Produits forestiers : le commerce mondial se stabilise, les équilibres régionaux évoluent",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160080",
-   "summary": "489 milliards de dollars : c'est la valeur du commerce mondial du bois, de la pâte à papier et des produits papetiers en 2025. Après la forte baisse de 2023 et une légère reprise en 2024, les échanges se stabilisent, avec une hausse de 0,3 %. Mais derrière cette stabilité se dessinent d'importants changements dans la production, la consommation et les échanges, selon l'Organisation des Nations Unies pour l'alimentation et l'agriculture (FAO).",
    "at": 1798545600000
   }
  ]
