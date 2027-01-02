@@ -1,7 +1,13 @@
 {
  "source": "ONU Info",
- "updated": 1798836799642,
+ "updated": 1798855184257,
  "items": [
+  {
+   "title": "RDC : l’ONU salue une trêve humanitaire d’un mois, cruciale face à Ebola",
+   "url": "https://news.un.org/feed/view/fr/story/2027/01/1160099",
+   "summary": "Les Nations Unies se félicitent de l’accord conclu entre le gouvernement de la République démocratique du Congo (RDC) et le Front pour la refondation de la nation (FRN) sur une trêve humanitaire d’un mois dans l’est du pays, en proie aux violences et à une épidémie meurtrière d’Ebola. L’ONU appelle les parties à respecter pleinement leurs engagements et à faire de cette pause une étape vers une cessation durable des hostilités.",
+   "at": 1798804800000
+  },
   {
    "title": "« Deepfakes » : quand prouver la vérité devient plus difficile que de créer un mensonge",
    "url": "https://news.un.org/feed/view/fr/story/2027/01/1160081",
@@ -84,12 +90,6 @@
    "title": "En Afrique, le trafic de drogue devient une menace pour les Etats",
    "url": "https://news.un.org/feed/view/fr/story/2026/12/1160085",
    "summary": "Dans une déclaration adoptée lundi, le Conseil de sécurité s’est alarmé de l’emprise croissante des réseaux criminels liés au trafic de drogue sur le continent africain, en particulier en Afrique de l’Ouest et au Sahel. Du financement des groupes armés à la corruption des institutions, l’ONU redoute les effets déstabilisateurs d’un secteur illicite en pleine mutation.",
-   "at": 1798545600000
-  },
-  {
-   "title": "Moyen-Orient : faute de financements, des millions de personnes privées de soins",
-   "url": "https://news.un.org/feed/view/fr/story/2026/12/1160084",
-   "summary": "De l’Afghanistan au Soudan, en passant par la Syrie et le Yémen, le manque de financements humanitaires fragilise les systèmes de santé et menace directement des vies dans la région de la Méditerranée orientale. À l’approche de 2027, l’Organisation mondiale de la Santé (OMS) alerte sur la fermeture de structures médicales, la réduction des équipes soignantes et l’interruption de soins essentiels.",
    "at": 1798545600000
   }
  ]
